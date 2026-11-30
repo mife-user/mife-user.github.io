@@ -18,6 +18,7 @@ tags: ["linux"]
 |ls -l|看文件的基本信息|
 |ls -lh|让格式人类易读|
 |stat xxx|看xxx文件更多信息|
+|tar -czvf xxx.tar.gz xxx|c:创建包，v:显示过程，f:指定输出文件名，z:gzip（均衡）,j:bzip2,J:xz(压缩率高)，x：解压|
 ## 详细
 
 ### 程序
