@@ -19,6 +19,7 @@ tags: ["linux"]
 |ls -lh|让格式人类易读|
 |stat xxx|看xxx文件更多信息|
 |tar -czvf xxx.tar.gz xxx|c:创建包，v:显示过程，f:指定输出文件名，z:gzip（均衡）,j:bzip2,J:xz(压缩率高)，x：解压|
+|mv xxx/. yyy/ |将xxx下所有内容转移到yyy目录下，用*则不包含隐藏文件|
 ## 详细
 
 ### 程序
