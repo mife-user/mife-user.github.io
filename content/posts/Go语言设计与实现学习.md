@@ -1,7 +1,7 @@
 ---
 title: 'Go语言设计与实现学习'
 date: 2026-09-17T13:16:18+08:00
-lastmod: 2026-10-29T14:54:18+08:00
+lastmod: 2026-12-05T18:23:18+08:00
 draft: false
 tags: ["go", "八股"]
 ---
@@ -1257,3 +1257,20 @@ CALL	AX                                 ;; SP.Quack()
 1. 从接口变量中获取保存Cat.Quack方法指针的tab.func[0]
 2. 接口变量在 runtime.iface 中的数据会被拷贝到栈顶
 3. 方法指针会被拷贝到寄存器中并通过汇编指令 CALL 触发
+### 反射
+
+Go 语言的 reflect 包，实现了运行时的反射能力，能够让程序操作不同类型的对象1。反射包中有两对非常重要的函数和类型，两个函数分别是：
+- reflect.TypeOf 能获取类型信息；
+- reflect.ValueOf 能获取数据的运行时表示；
+
+两个类型是 reflect.Type 和 reflect.Value，它们与函数是一一对应的关系。
+
+ reflect.Value 的类型与 reflect.Type 不同，它被声明成了结构体。这个结构体没有对外暴露的字段，但是提供了获取或者写入数据的方法：
+
+```go
+func (v Value) Addr() Value
+func (v Value) Bool() bool
+func (v Value) Bytes() []byte
+...
+```
+
