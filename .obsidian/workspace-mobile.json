@@ -51,7 +51,7 @@
         "state": {
           "type": "search",
           "state": {
-            "query": "tag:408",
+            "query": "",
             "matchingCase": false,
             "explainSearch": false,
             "collapseAll": false,
@@ -105,7 +105,7 @@
         }
       }
     ],
-    "currentTab": 1
+    "currentTab": 0
   },
   "right": {
     "id": "b5e65c1c56a4d7e8",
@@ -174,8 +174,9 @@
       "gitsync-portal:打开 GitSync Portal": false
     }
   },
-  "active": "f1c1d776af627e27",
+  "active": "9c006eb938f8efbd",
   "lastOpenFiles": [
+    "static/images/七状态.png",
     "content/posts/面试题.md",
     "CLAUDE.md",
     "static/audio/黒魔 - Sink To The Deep Sea World.mp3",
@@ -221,7 +222,6 @@
     "content/posts/人工智能入门学习.md",
     "content/posts/linux学习.md",
     "content/posts/k8s学习.md",
-    "content/posts/csapp期末复习上.md",
     "未命名.canvas"
   ]
 }
