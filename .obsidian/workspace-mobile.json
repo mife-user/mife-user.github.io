@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "content/posts/计算机操作系统.md",
+                "file": "content/posts/面试题.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "计算机操作系统"
+              "title": "面试题"
             }
           }
         ]
@@ -51,7 +51,7 @@
         "state": {
           "type": "search",
           "state": {
-            "query": "tag:408",
+            "query": "",
             "matchingCase": false,
             "explainSearch": false,
             "collapseAll": false,
@@ -105,7 +105,7 @@
         }
       }
     ],
-    "currentTab": 1
+    "currentTab": 0
   },
   "right": {
     "id": "b5e65c1c56a4d7e8",
@@ -176,7 +176,11 @@
   },
   "active": "f1c1d776af627e27",
   "lastOpenFiles": [
+    "content/posts/Go语言设计与实现学习.md",
     "content/posts/面试题.md",
+    "static/images/线程状态.png",
+    "content/posts/计算机操作系统.md",
+    "static/images/七状态.png",
     "CLAUDE.md",
     "static/audio/黒魔 - Sink To The Deep Sea World.mp3",
     "AI_GUIDE.md",
@@ -201,15 +205,12 @@
     "static/images/进程原语4.png",
     "static/images/进程原语3.png",
     "static/images/进程原语2.png",
-    "static/images/进程原语1.png",
-    "static/images/调用函数外部.png",
     "content/projects/plumebot.md",
     "content/projects/mifer.md",
     "content/projects/cloude_drive.md",
     "content/projects/_index.md",
     "content/posts/计算机网络.md",
     "content/posts/计算机组成原理.md",
-    "content/posts/计算机操作系统.md",
     "content/posts/童年作品收集.md",
     "content/posts/硬件学习.md",
     "content/posts/沙箱and虚拟机.md",
@@ -221,7 +222,6 @@
     "content/posts/人工智能入门学习.md",
     "content/posts/linux学习.md",
     "content/posts/k8s学习.md",
-    "content/posts/csapp期末复习上.md",
     "未命名.canvas"
   ]
 }

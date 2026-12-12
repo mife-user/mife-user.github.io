@@ -725,7 +725,7 @@ hash(key) 后，低 B 位选桶，因为桶数 2^B，可用位运算代替取模
 删除安全，但可能删到未遍历的；新增不保证被遍历到。并发读写一定不安全。
 
 11. map 并发安全吗？
-不安全。并发读写可能 fatal error: concurrent map read and map write，并发写可能 concurrent map writes。运行时用 flags 检测，但不是 100% 必现。
+不安全。并发读写可能 fatal error: concurrent map read and map write，并发写可能 concurrent map writes。运行时用 flags 检测，但不是 100% 必现。关于专门说map并发不安全的原因是,Map进行并发相比产生张数据它会直接导致程序panic。它会破坏内部的哈希结构
 
 12. nil map 和空 map 区别？
 nil map 可读、len=0、可 range、delete 不 panic，但不能写，写会 panic。空 map 可读写。
