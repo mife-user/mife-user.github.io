@@ -14,5 +14,13 @@
     "avatar": "https://avatars.githubusercontent.com/u/245688581?v=4",
     "icon": "🌊",
     "tag": "Blog"
+  },
+  {
+    "name": "bellard",
+    "url": "https://bellard.org/",
+    "bio": "Fabrice Bellard 的个人主页",
+    "avatar": "",
+    "icon": "⚙️",
+    "tag": "Other"
   }
 ]
