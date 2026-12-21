@@ -1268,9 +1268,87 @@ Go 语言的 reflect 包，实现了运行时的反射能力，能够让程序�
  reflect.Value 的类型与 reflect.Type 不同，它被声明成了结构体。这个结构体没有对外暴露的字段，但是提供了获取或者写入数据的方法：
 
 ```go
+type Type interface {
+        Align() int
+        FieldAlign() int
+        Method(int) Method
+        MethodByName(string) (Method, bool)
+        NumMethod() int
+        ...
+        Implements(u Type) bool
+        ...
+}
+type Value struct{
+    。。。
+}
 func (v Value) Addr() Value
 func (v Value) Bool() bool
 func (v Value) Bytes() []byte
 ...
 ```
+type获取类型，value获取值
+#### 三大法则
+
+第一：
+
+我们能将 Go 语言的 interface{} 变量转换成反射对象。
+
+```go
+package main
+
+import (
+	"fmt"
+	"reflect"
+)
+
+func main() {
+	author := "draven"
+	fmt.Println("TypeOf author:", reflect.TypeOf(author))
+	fmt.Println("ValueOf author:", reflect.ValueOf(author))
+}
+
+$ go run main.go
+TypeOf author: string
+ValueOf author: draven
+```
+需要注意的是由于go是值转递，使用反射的函数调用实际是将interface变量转换为了反射类型
+
+通过 Method 方法获得类型实现的方法，通过 Field 获取类型包含的全部字段。
+
+第二：
+
+我们可以从反射对象可以获取 interface{} 变量。
+
+reflect 中的 reflect.Value.Interface将反射对象转换为接口。
+
+```go
+v := reflect.ValueOf(1)
+v.Interface().(int)//显示转换
+```
+第三：
+
+与值是否可以被更改有关，要修改反射对象，其值必须可设置；
+
+由于1中提及到反射函数调用时涉及到了类型转换，而且是值传递，所以如果传入一个值后想要修改它的值，实际上是修改了副本，go为了防止错误会panic。
+
+可以使用以下方法实现：
+
+```go
+func main() {
+	i := 1
+	v := reflect.ValueOf(&i)
+	v.Elem().SetInt(10)
+	fmt.Println(i)
+}
+
+$ go run reflect.go
+10
+```
+1. 调用 reflect.ValueOf 获取变量指针；
+2. 调用 reflect.Value.Elem 获取指针指向的变量；
+3. 调用 reflect.Value.SetInt 更新变量的值：
+
+
+
+
 
