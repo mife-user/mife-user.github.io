@@ -2,7 +2,7 @@
 title: 'Say'
 description: ""
 date: 2026-12-22T19:18:48+08:00
-draft: true
+draft: false
 tags: ["mife"]
 ---
 
