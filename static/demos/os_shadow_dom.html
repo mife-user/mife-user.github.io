@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OS 虚拟内存与物理内存映射演示</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow-x: hidden;
+    }
+  </style>
+</head>
+<body>
+  <div id="os-mem-widget"></div>
+
+  <script>
+    (() => {
+      const host = document.getElementById('os-mem-widget');
+      if (!host || host.shadowRoot) return;
+
+      // Shadow DOM 彻底隔离全局 CSS
+      const root = host.attachShadow({ mode: 'open' });
+
+      root.innerHTML = `
+        <style>
+          :host {
+            all: initial;
+            display: block;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+            margin: 0;
+            color-scheme: dark;
+          }
+          *, *::before, *::after {
+            box-sizing: border-box;
+          }
+
+          .container {
+            background: #0d0f12;
+            color: #e5e7eb;
+            padding: 18px;
+            border-radius: 18px;
+            line-height: 1.4;
+            -webkit-font-smoothing: antialiased;
+          }
+
+          /* 顶部胶囊筛选栏 */
+          .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 16px;
+          }
+          .toolbar button {
+            appearance: none;
+            font-family: inherit;
+            background: #17191d;
+            color: #d1d5db;
+            border: 1px solid #23272f;
+            border-radius: 999px;
+            padding: 8px 18px;
+            font-size: 13.5px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.18s ease;
+          }
+          .toolbar button:hover {
+            background: #1f232b;
+            color: #f9fafb;
+            border-color: #363c48;
+          }
+          .toolbar button.active {
+            background: #1e2a4a;
+            color: #ffffff;
+            border-color: #6b93f8;
+            box-shadow: 0 0 0 1px rgba(107, 147, 248, 0.25);
+          }
+
+          /* 主画布卡片 */
+          .board {
+            background: #141619;
+            border: 1px solid #202329;
+            border-radius: 18px;
+            padding: 24px 26px 20px;
+            position: relative;
+            overflow: hidden;
+          }
+
+          /* 三列标题区 */
+          .col-titles {
+            display: grid;
+            grid-template-columns: 1fr 1.06fr 1fr;
+            gap: 56px;
+            margin-bottom: 14px;
+            text-align: center;
+          }
+          .col-title-main {
+            font-size: 15.5px;
+            font-weight: 600;
+            color: #f3f4f6;
+            letter-spacing: 0.2px;
+          }
+          .col-title-sub {
+            font-size: 12.5px;
+            font-style: italic;
+            color: #8b949e;
+            margin-top: 3px;
+          }
+
+          /* 图形舞台 */
+          .stage {
+            position: relative;
+          }
+          .links-layer {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 3;
+            overflow: visible;
+          }
+
+          .columns {
+            position: relative;
+            z-index: 2;
+            display: grid;
+            grid-template-columns: 1fr 1.06fr 1fr;
+            gap: 56px;
+            align-items: stretch;
+          }
+
+          .col-box {
+            background: #0e1013;
+            border: 1px solid #1c1f25;
+            border-radius: 18px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+            position: relative;
+          }
+
+          /* 高地址 / 低地址 标记 */
+          .addr-tag {
+            position: absolute;
+            left: calc(100% + 9px);
+            font-size: 11.5px;
+            font-style: italic;
+            color: #9ca3af;
+            white-space: nowrap;
+            pointer-events: none;
+            user-select: none;
+            z-index: 4;
+          }
+          .addr-tag.high { top: 8px; }
+          .addr-tag.low { bottom: 8px; }
+
+          /* 内存块卡片 */
+          .block {
+            border-radius: 13px;
+            padding: 11px 12px;
+            text-align: center;
+            cursor: pointer;
+            border: 1.5px solid transparent;
+            transition: opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.16s ease;
+            user-select: none;
+          }
+          .block .title {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+          }
+          .block .sub {
+            font-size: 12px;
+            font-style: italic;
+            margin-top: 3px;
+            opacity: 0.78;
+          }
+
+          /* 五种主题配色 */
+          .t-kernel {
+            background: #221d16;
+            border-color: #6b5737;
+            color: #e2cfa8;
+          }
+          .t-kernel .sub { color: #b59d74; }
+
+          .t-pa {
+            background: #1b2430;
+            border-color: #547496;
+            color: #d7e6f7;
+          }
+          .t-pa .sub { color: #8fa9c4; }
+
+          .t-pb {
+            background: #201d28;
+            border-color: #64587e;
+            color: #dfd7f2;
+          }
+          .t-pb .sub { color: #9c8fb8; }
+
+          .t-shared {
+            background: #14221a;
+            border-color: #366c4d;
+            color: #c8ebd6;
+          }
+          .t-shared .sub { color: #7bb392; }
+
+          .t-hw {
+            background: #231921;
+            border-color: #7c4b66;
+            color: #f0d0e0;
+          }
+          .t-hw .sub { color: #b988a2; }
+
+          .spacer {
+            flex: 1 1 28px;
+            min-height: 28px;
+          }
+
+          /* 暗淡与高亮状态 */
+          .block.dim {
+            opacity: 0.24;
+          }
+          .block.hi {
+            opacity: 1;
+          }
+          .block.t-pa.hi {
+            background: #27394d;
+            border-color: #93c5fd;
+            box-shadow: 0 0 18px rgba(147, 197, 253, 0.22);
+          }
+          .block.t-pb.hi {
+            background: #302842;
+            border-color: #c4b5fd;
+            box-shadow: 0 0 18px rgba(196, 181, 253, 0.22);
+          }
+          .block.t-kernel.hi {
+            background: #352b1c;
+            border-color: #eab308;
+            box-shadow: 0 0 18px rgba(234, 179, 8, 0.2);
+          }
+          .block.t-shared.hi {
+            background: #193626;
+            border-color: #4ade80;
+            box-shadow: 0 0 18px rgba(74, 222, 128, 0.22);
+          }
+          .block.t-hw.hi {
+            background: #362131;
+            border-color: #f472b6;
+            box-shadow: 0 0 18px rgba(244, 114, 182, 0.24);
+          }
+
+          /* 底部独立显示硬件区 */
+          .hw-row {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 46px;
+          }
+          .dma-pill {
+            position: absolute;
+            top: -31px;
+            background: #141619;
+            color: #d1d5db;
+            font-size: 11.5px;
+            font-style: italic;
+            padding: 2px 10px;
+            border-radius: 999px;
+            z-index: 5;
+            transition: opacity 0.2s ease, color 0.2s ease;
+          }
+          .dma-pill.dim { opacity: 0.25; }
+          .dma-pill.hi { color: #f9a8d4; opacity: 1; }
+
+          .hw-card {
+            width: 44%;
+            min-width: 260px;
+            padding: 13px 18px;
+            border-radius: 15px;
+          }
+
+          /* SVG 连线样式 */
+          .link-path {
+            fill: none;
+            stroke-width: 1.5;
+            stroke-dasharray: 2.5 4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            opacity: 0.32;
+            transition: opacity 0.2s ease, stroke-width 0.2s ease;
+          }
+          .link-path.dim {
+            opacity: 0.08;
+          }
+          .link-path.hi {
+            stroke-dasharray: none;
+            stroke-width: 2.2;
+            opacity: 1;
+          }
+          @keyframes dashFlow {
+            from { stroke-dashoffset: 24; }
+            to { stroke-dashoffset: 0; }
+          }
+          .link-path.pulse {
+            stroke-dasharray: 6 6 !important;
+            stroke-width: 2.5 !important;
+            opacity: 1 !important;
+            animation: dashFlow 0.8s linear infinite;
+          }
+
+          /* 底部图例 */
+          .legend {
+            margin-top: 22px;
+            padding-top: 14px;
+            border-top: 1px solid #242830;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            font-size: 12.5px;
+            font-style: italic;
+            color: #b0b8c4;
+          }
+          .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+          }
+          .swatch {
+            width: 15px;
+            height: 11px;
+            border-radius: 3.5px;
+            border: 1.5px solid;
+            display: inline-block;
+          }
+
+          /* 底部详情条 */
+          .inspector {
+            margin-top: 14px;
+            background: #0e1013;
+            border: 1px solid #20242c;
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-size: 12.5px;
+            color: #9ca3af;
+            line-height: 1.55;
+          }
+          .inspector strong {
+            color: #f3f4f6;
+            font-weight: 600;
+          }
+          .inspector .badge {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 1px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            background: #1f2937;
+            color: #93c5fd;
+            font-style: normal;
+          }
+
+          /* 移动端自适应 */
+          @media (max-width: 820px) {
+            .col-titles, .columns {
+              grid-template-columns: 1fr;
+              gap: 14px;
+            }
+            .col-titles { display: none; }
+            .links-layer, .addr-tag { display: none; }
+            .spacer { display: none; }
+            .hw-row { margin-top: 18px; }
+            .dma-pill { position: static; margin-bottom: 8px; }
+            .hw-card { width: 100%; min-width: 0; }
+          }
+        </style>
+
+        <div class="container">
+          <div class="toolbar" id="filters">
+            <button type="button" data-mode="all" class="active">全部视图</button>
+            <button type="button" data-mode="private">只看私有隔离</button>
+            <button type="button" data-mode="kernel">只看内核空间</button>
+            <button type="button" data-mode="shared">只看共享与上屏链路</button>
+          </div>
+
+          <div class="board">
+            <div class="col-titles">
+              <div>
+                <div class="col-title-main">进程 A: 你的软件</div>
+                <div class="col-title-sub">64 位虚拟地址空间</div>
+              </div>
+              <div>
+                <div class="col-title-main">物理内存 (RAM)</div>
+                <div class="col-title-sub">物理页框与硬件</div>
+              </div>
+              <div>
+                <div class="col-title-main">进程 B: 桌面合成器</div>
+                <div class="col-title-sub">64 位虚拟地址空间</div>
+              </div>
+            </div>
+
+            <div class="stage" id="stage">
+              <svg class="links-layer" id="linksSvg"></svg>
+
+              <div class="columns">
+                <div class="col-box">
+                  <span class="addr-tag high">高地址</span>
+                  <span class="addr-tag low">低地址</span>
+
+                  <div class="block t-kernel" data-id="va-a-k" data-group="kernel" data-perm="Ring 0 / 内核态" data-desc="高地址内核映射区。所有进程共用同一份内核页表映射，用户态无法直接读写，避免系统调用时频繁切换整张页表。">
+                    <div class="title">内核空间</div>
+                    <div class="sub">受保护 · 不可读写</div>
+                  </div>
+                  <div class="block t-pa" data-id="va-a-stack" data-group="private" data-perm="用户态 RW · 私有" data-desc="进程 A 的函数调用栈与局部变量，映射到进程 A 独占的物理页，与其他进程隔离。">
+                    <div class="title">栈 (Stack)</div>
+                    <div class="sub">私有读写</div>
+                  </div>
+                  <div class="block t-shared" data-id="va-a-fb" data-group="shared" data-perm="用户态 RW · 跨进程共享" data-desc="通过 mmap / memfd / DMA-BUF 映射到物理帧缓冲页，进程 A 写入像素后，合成器与显示硬件可直接复用，无需整帧拷贝。">
+                    <div class="title">共享帧缓冲</div>
+                    <div class="sub">mmap / DMA-BUF</div>
+                  </div>
+                  <div class="block t-shared" data-id="va-a-lib" data-group="shared" data-perm="用户态 RX · 只读共享" data-desc="标准库（如 libc.so）代码页，物理内存中仅保留一份只读副本供所有进程共享。">
+                    <div class="title">动态库 libc.so</div>
+                    <div class="sub">只读共享</div>
+                  </div>
+                  <div class="block t-pa" data-id="va-a-heap" data-group="private" data-perm="用户态 RW · 私有" data-desc="进程 A 通过 malloc / new 动态申请的内存，独立映射到进程 A 私有物理页。">
+                    <div class="title">堆 (Heap)</div>
+                    <div class="sub">私有读写</div>
+                  </div>
+                  <div class="block t-pa" data-id="va-a-code" data-group="private" data-perm="用户态 RX/RW · 私有" data-desc="进程 A 的可执行指令与全局/静态变量，受页表保护，其他进程不可见。">
+                    <div class="title">代码与数据段</div>
+                    <div class="sub">.text / .data</div>
+                  </div>
+                </div>
+
+                <div class="col-box">
+                  <div class="block t-kernel" data-id="phys-k" data-group="kernel" data-perm="内核态独占" data-desc="存放操作系统内核代码、进程调度表、页表、Page Cache 与 DRM/KMS 显示驱动。">
+                    <div class="title">内核物理内存</div>
+                    <div class="sub">OS · 页表 · DRM</div>
+                  </div>
+                  <div class="block t-pa" data-id="phys-a" data-group="private" data-perm="仅进程 A 映射" data-desc="实际承载进程 A 的堆、栈与代码数据物理页框；即便虚拟地址与进程 B 相同，物理页也完全不同。">
+                    <div class="title">进程 A 私有物理页</div>
+                    <div class="sub">堆 / 栈 / 代码</div>
+                  </div>
+                  <div class="block t-pb" data-id="phys-b" data-group="private" data-perm="仅进程 B 映射" data-desc="实际承载进程 B（桌面合成器）的私有物理页框，与其他进程硬件级隔离。">
+                    <div class="title">进程 B 私有物理页</div>
+                    <div class="sub">堆 / 栈 / 代码</div>
+                  </div>
+                  <div class="block t-shared" data-id="phys-lib" data-group="shared" data-perm="只读共享物理页" data-desc="单一物理代码页副本，被多个进程的页表同时映射，大幅节省物理内存。">
+                    <div class="title">共享物理页: libc</div>
+                    <div class="sub">单一代码页副本</div>
+                  </div>
+                  <div class="spacer"></div>
+                  <div class="block t-shared" data-id="phys-fb" data-group="shared" data-perm="多方映射 / DMA 可读" data-desc="像素帧缓冲（DMA-BUF）物理页：进程 A 写入，桌面合成器映射合成，显示控制器 DMA 直接按物理地址扫描上屏。">
+                    <div class="title">共享物理页: 帧缓冲</div>
+                    <div class="sub">DMA-BUF 像素缓冲</div>
+                  </div>
+                </div>
+
+                <div class="col-box">
+                  <div class="block t-kernel" data-id="va-b-k" data-group="kernel" data-perm="Ring 0 / 内核态" data-desc="与进程 A 映射到同一份物理内核内存，用户态下受特权级保护不可访问。">
+                    <div class="title">内核空间</div>
+                    <div class="sub">同一份物理内核</div>
+                  </div>
+                  <div class="block t-pb" data-id="va-b-stack" data-group="private" data-perm="用户态 RW · 私有" data-desc="桌面合成器的独立调用栈，映射到进程 B 私有物理页。">
+                    <div class="title">栈 (Stack)</div>
+                    <div class="sub">私有读写</div>
+                  </div>
+                  <div class="block t-shared" data-id="va-b-fb" data-group="shared" data-perm="用户态 RW / 纹理绑定" data-desc="合成器通过 IPC 拿到句柄（fd）后映射同一块物理帧缓冲，与其他窗口合成后提交 Page Flip。">
+                    <div class="title">共享帧缓冲</div>
+                    <div class="sub">与进程 A 共享</div>
+                  </div>
+                  <div class="block t-shared" data-id="va-b-lib" data-group="shared" data-perm="用户态 RX · 只读共享" data-desc="复用物理内存中同一份 libc.so 只读代码页。">
+                    <div class="title">动态库 libc.so</div>
+                    <div class="sub">只读共享</div>
+                  </div>
+                  <div class="block t-pb" data-id="va-b-heap" data-group="private" data-perm="用户态 RW · 私有" data-desc="合成器私有的窗口管理与场景图堆内存。">
+                    <div class="title">堆 (Heap)</div>
+                    <div class="sub">私有读写</div>
+                  </div>
+                  <div class="block t-pb" data-id="va-b-code" data-group="private" data-perm="用户态 RX/RW · 私有" data-desc="合成器自身的代码段与静态数据段。">
+                    <div class="title">代码与数据段</div>
+                    <div class="sub">.text / .data</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hw-row">
+                <span class="dma-pill" id="dmaPill">物理地址直读</span>
+                <div class="block t-hw hw-card" data-id="phys-hw" data-group="shared" data-perm="MMIO / Scanout DMA" data-desc="显示控制器（CRTC / Scanout 引擎）：不经 CPU 逐像素搬运，直接按刷新时序通过 DMA 从物理帧缓冲拉取数据并经 HDMI / DP / MIPI 输出到屏幕。">
+                  <div class="title">显示控制器 / DMA 引擎</div>
+                  <div class="sub">按物理地址扫描输出至屏幕</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="legend">
+              <span class="legend-item"><span class="swatch" style="background:#243447;border-color:#7aa6d6"></span>进程 A 私有</span>
+              <span class="legend-item"><span class="swatch" style="background:#292436;border-color:#9384b5"></span>进程 B 私有</span>
+              <span class="legend-item"><span class="swatch" style="background:#332a1d;border-color:#b89758"></span>内核空间</span>
+              <span class="legend-item"><span class="swatch" style="background:#173022;border-color:#48a36c"></span>跨进程共享</span>
+              <span class="legend-item"><span class="swatch" style="background:#33202e;border-color:#b86b94"></span>显示硬件 DMA</span>
+            </div>
+
+            <div class="inspector" id="inspector">
+              <strong>悬停或点击任意内存块</strong> — 查看对应的页表映射箭头、访问权限与上屏数据流。
+            </div>
+          </div>
+        </div>
+      `;
+
+      const stage = root.getElementById('stage');
+      const svg = root.getElementById('linksSvg');
+      const inspector = root.getElementById('inspector');
+      const dmaPill = root.getElementById('dmaPill');
+      const blocks = [...root.querySelectorAll('.block')];
+
+      const connections = [
+        { from: 'va-a-k', to: 'phys-k', group: 'kernel', color: '#eab308', lane: 0.5, dy: 0 },
+        { from: 'va-b-k', to: 'phys-k', group: 'kernel', color: '#eab308', lane: 0.5, dy: 0 },
+
+        { from: 'va-a-stack', to: 'phys-a', group: 'private', color: '#93c5fd', lane: 0.5, dy: 0 },
+        { from: 'va-a-heap', to: 'phys-a', group: 'private', color: '#93c5fd', lane: 0.38, dy: 12 },
+        { from: 'va-a-code', to: 'phys-a', group: 'private', color: '#93c5fd', lane: 0.28, dy: 18 },
+
+        { from: 'va-b-stack', to: 'phys-b', group: 'private', color: '#c4b5fd', lane: 0.62, dy: -10 },
+        { from: 'va-b-heap', to: 'phys-b', group: 'private', color: '#c4b5fd', lane: 0.68, dy: 8 },
+        { from: 'va-b-code', to: 'phys-b', group: 'private', color: '#c4b5fd', lane: 0.76, dy: 15 },
+
+        { from: 'va-a-lib', to: 'phys-lib', group: 'shared', color: '#4ade80', lane: 0.5, dy: 0 },
+        { from: 'va-b-lib', to: 'phys-lib', group: 'shared', color: '#4ade80', lane: 0.5, dy: 0 },
+
+        { from: 'va-a-fb', to: 'phys-fb', group: 'shared', color: '#4ade80', lane: 0.68, dy: 0, pulseOnShared: true },
+        { from: 'va-b-fb', to: 'phys-fb', group: 'shared', color: '#4ade80', lane: 0.32, dy: 0, pulseOnShared: true },
+
+        { from: 'phys-fb', to: 'phys-hw', group: 'shared', color: '#f472b6', vertical: true, pulseOnShared: true }
+      ];
+
+      let mode = 'all';
+      let hoveredId = null;
+      let lockedId = null;
+
+      function getEl(id) {
+        return root.querySelector(`.block[data-id="${id}"]`);
+      }
+
+      function buildOrthoPath(x1, y1, x2, y2, midX) {
+        if (Math.abs(y1 - y2) < 2) {
+          return `M ${x1} ${y1} L ${x2} ${y2}`;
+        }
+        const r = Math.min(8, Math.abs(y2 - y1) / 2, Math.abs(midX - x1) / 2, Math.abs(x2 - midX) / 2);
+        const dirX = x2 > x1 ? 1 : -1;
+        const dirY = y2 > y1 ? 1 : -1;
+        return [
+          `M ${x1} ${y1}`,
+          `L ${midX - dirX * r} ${y1}`,
+          `Q ${midX} ${y1} ${midX} ${y1 + dirY * r}`,
+          `L ${midX} ${y2 - dirY * r}`,
+          `Q ${midX} ${y2} ${midX + dirX * r} ${y2}`,
+          `L ${x2} ${y2}`
+        ].join(' ');
+      }
+
+      function drawLines() {
+        const sRect = stage.getBoundingClientRect();
+        if (!sRect.width || !sRect.height) return;
+
+        svg.setAttribute('viewBox', `0 0 ${sRect.width} ${sRect.height}`);
+        svg.innerHTML = '';
+
+        const ns = 'http://www.w3.org/2000/svg';
+        const defs = document.createElementNS(ns, 'defs');
+
+        const colors = [...new Set(connections.map(c => c.color))];
+        colors.forEach((color, idx) => {
+          const marker = document.createElementNS(ns, 'marker');
+          marker.setAttribute('id', `arr-${idx}`);
+          marker.setAttribute('viewBox', '0 0 10 10');
+          marker.setAttribute('refX', '8');
+          marker.setAttribute('refY', '5');
+          marker.setAttribute('markerWidth', '6');
+          marker.setAttribute('markerHeight', '6');
+          marker.setAttribute('orient', 'auto');
+
+          const poly = document.createElementNS(ns, 'path');
+          poly.setAttribute('d', 'M 1.5 1.5 L 8.5 5 L 1.5 8.5');
+          poly.setAttribute('fill', 'none');
+          poly.setAttribute('stroke', color);
+          poly.setAttribute('stroke-width', '1.8');
+          poly.setAttribute('stroke-linecap', 'round');
+          poly.setAttribute('stroke-linejoin', 'round');
+          marker.appendChild(poly);
+          defs.appendChild(marker);
+        });
+        svg.appendChild(defs);
+
+        connections.forEach(conn => {
+          const a = getEl(conn.from);
+          const b = getEl(conn.to);
+          if (!a || !b) return;
+
+          const ra = a.getBoundingClientRect();
+          const rb = b.getBoundingClientRect();
+          const colorIdx = colors.indexOf(conn.color);
+          let d = '';
+
+          if (conn.vertical) {
+            const x = ra.left + ra.width / 2 - sRect.left;
+            const y1 = ra.bottom - sRect.top + 3;
+            const y2 = rb.top - sRect.top - 5;
+            d = `M ${x} ${y1} L ${x} ${y2}`;
+          } else {
+            const fromLeft = ra.left < rb.left;
+            const x1 = (fromLeft ? ra.right + 4 : ra.left - 4) - sRect.left;
+            const x2 = (fromLeft ? rb.left - 6 : rb.right + 6) - sRect.left;
+            const y1 = ra.top + ra.height / 2 - sRect.top;
+            const y2 = rb.top + rb.height / 2 - sRect.top + (conn.dy || 0);
+            const midX = x1 + (x2 - x1) * (conn.lane ?? 0.5);
+            d = buildOrthoPath(x1, y1, x2, y2, midX);
+          }
+
+          const path = document.createElementNS(ns, 'path');
+          path.setAttribute('d', d);
+          path.setAttribute('stroke', conn.color);
+          path.setAttribute('marker-end', `url(#arr-${colorIdx})`);
+          path.setAttribute('class', 'link-path');
+          path.dataset.from = conn.from;
+          path.dataset.to = conn.to;
+          path.dataset.group = conn.group;
+          path.dataset.pulseOnShared = conn.pulseOnShared ? '1' : '0';
+          svg.appendChild(path);
+        });
+
+        applyState();
+      }
+
+      function getConnectedSet(id) {
+        const set = new Set([id]);
+        connections.forEach(c => {
+          if (c.from === id) set.add(c.to);
+          if (c.to === id) set.add(c.from);
+        });
+        return set;
+      }
+
+      function applyState() {
+        const focusId = hoveredId || lockedId;
+        const connected = focusId ? getConnectedSet(focusId) : null;
+
+        blocks.forEach(el => {
+          const id = el.dataset.id;
+          const g = el.dataset.group;
+          const matchMode = mode === 'all' || g === mode || (mode === 'shared' && id === 'phys-hw');
+          const matchFocus = !connected || connected.has(id);
+
+          const isHighlighted = Boolean(focusId) && matchMode && matchFocus;
+          const isDimmed = !matchMode || (Boolean(focusId) && !matchFocus);
+
+          el.classList.toggle('dim', isDimmed);
+          el.classList.toggle('hi', isHighlighted || (mode !== 'all' && matchMode && !focusId));
+        });
+
+        const dmaActive =
+          (mode === 'shared' && !focusId) ||
+          (focusId && (focusId === 'phys-fb' || focusId === 'phys-hw'));
+        const dmaDim =
+          (mode !== 'all' && mode !== 'shared') ||
+          (focusId && focusId !== 'phys-fb' && focusId !== 'phys-hw');
+
+        dmaPill.classList.toggle('hi', Boolean(dmaActive));
+        dmaPill.classList.toggle('dim', Boolean(dmaDim));
+
+        root.querySelectorAll('.link-path').forEach(line => {
+          const g = line.dataset.group;
+          const matchMode = mode === 'all' || g === mode;
+          const matchFocus = !focusId || line.dataset.from === focusId || line.dataset.to === focusId;
+
+          const isHi = Boolean(focusId) && matchMode && matchFocus;
+          const isDim = !matchMode || (Boolean(focusId) && !matchFocus);
+
+          line.classList.toggle('dim', isDim);
+          line.classList.toggle('hi', isHi || (mode !== 'all' && matchMode && !focusId));
+          line.classList.toggle('pulse', mode === 'shared' && !focusId && line.dataset.pulseOnShared === '1');
+        });
+      }
+
+      function updateInspector(el) {
+        if (!el) {
+          inspector.innerHTML = '<strong>悬停或点击任意内存块</strong> — 查看对应的页表映射箭头、访问权限与上屏数据流。';
+          return;
+        }
+        const title = el.querySelector('.title')?.textContent || '';
+        const perm = el.dataset.perm || '';
+        const desc = el.dataset.desc || '';
+        inspector.innerHTML = `<strong>${title}</strong><span class="badge">${perm}</span><br>${desc}`;
+      }
+
+      root.querySelectorAll('#filters button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          mode = btn.dataset.mode;
+          lockedId = null;
+          hoveredId = null;
+          root.querySelectorAll('#filters button').forEach(b => b.classList.toggle('active', b === btn));
+          updateInspector(null);
+          applyState();
+        });
+      });
+
+      blocks.forEach(el => {
+        el.addEventListener('mouseenter', () => {
+          hoveredId = el.dataset.id;
+          applyState();
+          updateInspector(el);
+        });
+        el.addEventListener('mouseleave', () => {
+          hoveredId = null;
+          applyState();
+          updateInspector(lockedId ? getEl(lockedId) : null);
+        });
+        el.addEventListener('click', () => {
+          lockedId = lockedId === el.dataset.id ? null : el.dataset.id;
+          applyState();
+          updateInspector(lockedId ? el : null);
+        });
+      });
+
+      // 自动通知外层 iframe 当前高度（可选，防内部出现滚动条）
+      function notifyHeight() {
+        if (window.parent !== window) {
+          const h = document.documentElement.scrollHeight;
+          window.parent.postMessage({ type: 'os-mem-resize', height: h }, '*');
+        }
+      }
+
+      requestAnimationFrame(() => {
+        drawLines();
+        notifyHeight();
+      });
+      window.addEventListener('resize', () => {
+        drawLines();
+        notifyHeight();
+      });
+    })();
+  </script>
+</body>
+</html>
