@@ -21,6 +21,9 @@ tags: ["linux"]
 |tar -czvf xxx.tar.gz xxx|c:创建包，v:显示过程，f:指定输出文件名，z:gzip（均衡）,j:bzip2,J:xz(压缩率高)，x：解压|
 |mv xxx/. yyy/ |将xxx下所有内容转移到yyy目录下，用*则不包含隐藏文件|
 |free -h|查看当前主机内存。total总内存，used已使用，free空闲|
+|ssh-keygen -p -f xxx|重新设置xxx密钥的密码，-p指修改私钥密码|
+|ssh-keygen -t ed25519 -f xxx -C "yyy"|生成公钥和私钥，-t后指定密钥算法 -f后指定保存文件 -C备注|
+|sshd -t|分析ssh语法（linux服务器上）|
 ## 详细
 
 ### 程序
@@ -114,3 +117,30 @@ Oct 26 10:00：最后修改时间。
 
 example.txt：文件名。
 
+### 服务器公钥设置
+
+编写~/.ssh/authorized_keys,粘贴公钥
+
+chmod 700 /root/.ssh 设置权限只有root能进
+
+chmod 700 /root/.ssh/authorized_keys 只有root可以读写
+
+检查配置/etc/ssh/sshd_config
+
+启动PubkeyAuthentication yes(允许使用密钥登录)和AuthorizedKeysFile .ssh/authorized_keys(密钥位置)
+
+sshd -t检查语法
+
+systemctl restart ssh重启
+
+systemctl status sshd检查状态
+
+回到主机
+
+在ssh配置中配置
+
+Host xxx
+  HostName 1.111.11.111
+  User root
+  IdentityFile xxx#密钥路径
+  IdentitiesOnly yes#仅使用指定密钥验证

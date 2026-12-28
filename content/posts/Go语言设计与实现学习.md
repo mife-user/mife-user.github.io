@@ -1348,7 +1348,16 @@ $ go run reflect.go
 2. 调用 reflect.Value.Elem 获取指针指向的变量；
 3. 调用 reflect.Value.SetInt 更新变量的值：
 
+#### 类型和值
 
+Go 语言的 interface{} 类型在语言内部是通过 reflect.emptyInterface 结体表示的
+
+```go
+type emptyInterface struct {
+	typ  *rtype //用于表示变量的类型
+	word unsafe.Pointer //指向内部封装的数据
+}
+```
 
 
 
