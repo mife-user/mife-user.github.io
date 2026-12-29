@@ -1,0 +1,122 @@
+<!-- 进入画面：黑金同色系打光 · mife 与 sxf 合文流式绘制 · 缩放光晕淡出 -->
+<section class="mife-intro-overlay" id="mife-intro" aria-label="进入画面">
+    <div class="mife-intro-stage" id="mifeIntroStage">
+        <!-- 每个字符出现时的独立背光层（黑金同色系） -->
+        <div class="mife-spotlight-layer" aria-hidden="true">
+            <div class="mife-char-spotlight" id="mife-spot-m" style="left:17.5%; top:56%;"></div>
+            <div class="mife-char-spotlight" id="mife-spot-i" style="left:30.2%; top:53%;"></div>
+            <div class="mife-char-spotlight" id="mife-spot-f" style="left:38.8%; top:52%;"></div>
+            <div class="mife-char-spotlight" id="mife-spot-e" style="left:50.2%; top:56%;"></div>
+            <div class="mife-char-spotlight" id="mife-spot-s" style="left:77.8%; top:52%;"></div>
+            <div class="mife-char-spotlight" id="mife-spot-x" style="left:77.8%; top:52%;"></div>
+            <div class="mife-char-spotlight" id="mife-spot-morph" style="left:77.8%; top:52%;"></div>
+            <div class="mife-char-spotlight" id="mife-spot-dot" style="left:87.3%; top:36.2%;"></div>
+        </div>
+
+        <!-- 笔尖火花微粒层 -->
+        <canvas id="mife-intro-sparks" aria-hidden="true"></canvas>
+
+        <!-- 核心矢量艺术字 + sxf 合文图形 -->
+        <svg id="mife-intro-svg" viewBox="0 0 920 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="mife 与 sxf 合文动画">
+            <defs>
+                <!-- 黑金金属主渐变（与站点 CSS 变量一致） -->
+                <linearGradient id="mifeGoldMetalGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#aa8c2c"/>
+                    <stop offset="28%" stop-color="#f4d46a"/>
+                    <stop offset="56%" stop-color="#d4af37"/>
+                    <stop offset="82%" stop-color="#fae8a4"/>
+                    <stop offset="100%" stop-color="#b9962f"/>
+                </linearGradient>
+
+                <!-- 笔尖径向光球渐变 -->
+                <radialGradient id="mifePenGlowGrad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+                    <stop offset="35%" id="mifePenStopMid" stop-color="#f4d46a" stop-opacity="0.92"/>
+                    <stop offset="100%" id="mifePenStopOut" stop-color="#d4af37" stop-opacity="0"/>
+                </radialGradient>
+
+                <!-- 全场金属扫光渐变 -->
+                <linearGradient id="mifeShimmerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+                    <stop offset="44%" stop-color="#fae8a4" stop-opacity="0"/>
+                    <stop offset="50%" stop-color="#ffffff" stop-opacity="0.95"/>
+                    <stop offset="56%" stop-color="#f4d46a" stop-opacity="0.55"/>
+                    <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+                </linearGradient>
+
+                <mask id="mifeShimmerMask" maskUnits="userSpaceOnUse" x="0" y="0" width="920" height="260">
+                    <rect id="mife-shimmer-rect" x="-260" y="0" width="220" height="260" fill="url(#mifeShimmerGrad)" transform="skewX(-20)"/>
+                </mask>
+            </defs>
+
+            <!-- 主绘制层 -->
+            <g id="mifeMainGlyphLayer">
+                <!-- m -->
+                <path id="mife-path-m" class="mife-glyph-stroke" stroke-width="6.4"
+                    d="M 88 148
+                       C 92 132, 104 124, 113 130
+                       C 119 135, 116 154, 108 171
+                       C 114 148, 132 122, 151 124
+                       C 164 126, 164 146, 156 171
+                       C 164 147, 183 122, 203 124
+                       C 218 126, 216 147, 212 162
+                       C 209 173, 219 178, 236 168"/>
+                <!-- i 竖钩 -->
+                <path id="mife-path-i" class="mife-glyph-stroke" stroke-width="6.2"
+                    d="M 274 126
+                       C 268 145, 262 162, 264 170
+                       C 266 177, 279 176, 296 162"/>
+                <!-- i 圆点 -->
+                <circle id="mife-dot-i" class="mife-glyph-dot" cx="282" cy="100" r="5.2"/>
+                <!-- f 大回环斜干 -->
+                <path id="mife-path-f-main" class="mife-glyph-stroke" stroke-width="6.2"
+                    d="M 314 150
+                       C 346 112, 388 72, 398 57
+                       C 404 47, 391 42, 380 53
+                       C 364 70, 353 112, 341 162
+                       C 333 196, 324 218, 311 217
+                       C 302 216, 300 205, 308 197"/>
+                <!-- f 横撇 -->
+                <path id="mife-path-f-bar" class="mife-glyph-stroke" stroke-width="5.2"
+                    d="M 319 125
+                       C 341 119, 366 117, 388 121"/>
+                <!-- e -->
+                <path id="mife-path-e" class="mife-glyph-stroke" stroke-width="6.2"
+                    d="M 419 152
+                       C 444 148, 468 138, 470 127
+                       C 472 117, 454 115, 438 126
+                       C 420 139, 414 162, 431 171
+                       C 448 179, 477 169, 500 150"/>
+
+                <!-- 细分隔斜线 -->
+                <path id="mife-glyph-divider" class="mife-glyph-divider" d="M 568 112 L 554 156"/>
+
+                <!-- sxf 第一笔：s（/ 方向长弯钩） -->
+                <path id="mife-path-sxf-s" class="mife-glyph-stroke" stroke-width="6.6"
+                    d="M 799 67
+                       C 790 50, 775 56, 756 80
+                       C 739 102, 728 118, 716 134
+                       C 699 157, 678 192, 654 212
+                       C 640 223, 629 211, 628 195"/>
+
+                <!-- sxf 第二笔：x -> f（固定 3 段三次贝塞尔，可直斜/弯曲无缝插值） -->
+                <path id="mife-path-sxf-xf" class="mife-glyph-stroke" stroke-width="6.6"
+                    d="M 660 74 C 672.4 87.3, 684.9 100.7, 697.3 114 C 709.8 127.3, 722.2 140.7, 734.7 154 C 747.1 167.3, 759.6 180.7, 772 194"/>
+
+                <!-- sxf 右上装饰点 -->
+                <circle id="mife-dot-sxf" class="mife-glyph-dot" cx="803" cy="94" r="6.8"/>
+            </g>
+
+            <!-- 全场金属扫光高光叠层 -->
+            <g id="mifeShimmerOverlayLayer" mask="url(#mifeShimmerMask)" opacity="0.9"></g>
+
+            <!-- 动态发光笔尖 -->
+            <g id="mife-pen-tip">
+                <circle r="18" fill="url(#mifePenGlowGrad)"/>
+                <circle r="3.6" fill="#ffffff"/>
+            </g>
+        </svg>
+    </div>
+
+    <div class="mife-intro-subtitle" id="mifeIntroSubtitle">CODE · CREATE · EXPLORE</div>
+</section>

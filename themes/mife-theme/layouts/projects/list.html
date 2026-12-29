@@ -1,5 +1,5 @@
 {{ define "main" }}
-{{ $projects := where .Site.RegularPages "Section" "projects" }}
+{{ $projects := (where .Site.RegularPages "Section" "projects").ByLastmod.Reverse }}
 <section class="section archive-page">
     {{ partial "archive-header.html" (dict
         "eyebrow" "02 / PROJECT INDEX"

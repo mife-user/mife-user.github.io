@@ -435,10 +435,10 @@
     function loadPosts() {
         if (allPosts.length > 0) return;
 
-        {{ range where .Site.RegularPages "Section" "posts" }}
+        {{ range (where .Site.RegularPages "Section" "posts").ByLastmod.Reverse }}
         allPosts.push({
             title: {{ .Title | jsonify | safeJS }},
-            date: {{ .Date.Format "2006-01-02" | jsonify | safeJS }},
+            date: {{ .Lastmod.Format "2006-01-02" | jsonify | safeJS }},
             permalink: {{ .Permalink | jsonify | safeJS }},
             tags: {{ if .Params.tags }}{{ delimit .Params.tags "\", \"" | printf "[\"%s\"]" | safeJS }}{{ else }}[]{{ end }},
             summary: {{ .Summary | truncate 100 | jsonify | safeJS }},
@@ -446,10 +446,10 @@
         });
         {{ end }}
 
-        {{ range where .Site.RegularPages "Section" "projects" }}
+        {{ range (where .Site.RegularPages "Section" "projects").ByLastmod.Reverse }}
         allPosts.push({
             title: {{ .Title | jsonify | safeJS }},
-            date: {{ .Date.Format "2006-01-02" | jsonify | safeJS }},
+            date: {{ .Lastmod.Format "2006-01-02" | jsonify | safeJS }},
             permalink: {{ .Permalink | jsonify | safeJS }},
             tags: {{ if .Params.tags }}{{ delimit .Params.tags "\", \"" | printf "[\"%s\"]" | safeJS }}{{ else }}[]{{ end }},
             summary: {{ .Summary | truncate 100 | jsonify | safeJS }},
@@ -890,6 +890,492 @@
         .catch(function() { return loadScript(renderLocalJs); })
         .then(renderMath)
         .catch(function() { /* 两个源都失败时静默 */ });
+})();
+</script>
+
+<!-- 进入画面动画控制（黑金同色系打光 + 缩放光晕淡出） -->
+<script>
+(function() {
+    var overlay = document.getElementById('mife-intro');
+    if (!overlay) return;
+
+    var rootEl = document.documentElement;
+    var introSvg = document.getElementById('mife-intro-svg');
+    var sparksCanvas = document.getElementById('mife-intro-sparks');
+    var sCtx = sparksCanvas ? sparksCanvas.getContext('2d') : null;
+    var shimmerOverlayLayer = document.getElementById('mifeShimmerOverlayLayer');
+    var shimmerRect = document.getElementById('mife-shimmer-rect');
+    var penTip = document.getElementById('mife-pen-tip');
+    var penStopMid = document.getElementById('mifePenStopMid');
+    var penStopOut = document.getElementById('mifePenStopOut');
+    var subtitle = document.getElementById('mifeIntroSubtitle');
+    var glyphDivider = document.getElementById('mife-glyph-divider');
+
+    var pathM = document.getElementById('mife-path-m');
+    var pathI = document.getElementById('mife-path-i');
+    var dotI = document.getElementById('mife-dot-i');
+    var pathFMain = document.getElementById('mife-path-f-main');
+    var pathFBar = document.getElementById('mife-path-f-bar');
+    var pathE = document.getElementById('mife-path-e');
+    var pathSxfS = document.getElementById('mife-path-sxf-s');
+    var pathSxfXf = document.getElementById('mife-path-sxf-xf');
+    var dotSxf = document.getElementById('mife-dot-sxf');
+
+    if (!introSvg || !pathM || !pathSxfXf) return;
+
+    var spotMap = {
+        m: document.getElementById('mife-spot-m'),
+        i: document.getElementById('mife-spot-i'),
+        f: document.getElementById('mife-spot-f'),
+        e: document.getElementById('mife-spot-e'),
+        s: document.getElementById('mife-spot-s'),
+        x: document.getElementById('mife-spot-x'),
+        morph: document.getElementById('mife-spot-morph'),
+        dot: document.getElementById('mife-spot-dot')
+    };
+
+    // 黑金同色系打光配色表
+    var PALETTE = {
+        m:     { color: '#d4af37', glow: '#f4d46a' },
+        i:     { color: '#e9cf7c', glow: '#fff2be' },
+        f:     { color: '#c49b3b', glow: '#f1c761' },
+        e:     { color: '#f3d98b', glow: '#fff0b8' },
+        s:     { color: '#d8a64d', glow: '#f7d387' },
+        x:     { color: '#e2d7be', glow: '#fff7e1' },
+        morph: { color: '#c88c52', glow: '#f2b87d' },
+        dot:   { color: '#f8e6a2', glow: '#ffffff' }
+    };
+
+    // 固定 3 段三次贝塞尔：\ 直斜态 -> 弯曲 f 态
+    var XF_STRAIGHT = [
+        [660, 74],
+        [672.4, 87.3],  [684.9, 100.7], [697.3, 114],
+        [709.8, 127.3], [722.2, 140.7], [734.7, 154],
+        [747.1, 167.3], [759.6, 180.7], [772, 194]
+    ];
+
+    var XF_CURVED = [
+        [649, 86],
+        [664, 68],  [679, 79],  [697, 107],
+        [709, 124], [725, 146], [739, 168],
+        [754, 191], [769, 208], [783, 183]
+    ];
+
+    var runToken = 0;
+    var sparks = [];
+    var sparksRaf = null;
+
+    function buildCubicPath(pts) {
+        return (
+            'M ' + pts[0][0].toFixed(1) + ' ' + pts[0][1].toFixed(1) +
+            ' C ' + pts[1][0].toFixed(1) + ' ' + pts[1][1].toFixed(1) + ', ' +
+                    pts[2][0].toFixed(1) + ' ' + pts[2][1].toFixed(1) + ', ' +
+                    pts[3][0].toFixed(1) + ' ' + pts[3][1].toFixed(1) +
+            ' C ' + pts[4][0].toFixed(1) + ' ' + pts[4][1].toFixed(1) + ', ' +
+                    pts[5][0].toFixed(1) + ' ' + pts[5][1].toFixed(1) + ', ' +
+                    pts[6][0].toFixed(1) + ' ' + pts[6][1].toFixed(1) +
+            ' C ' + pts[7][0].toFixed(1) + ' ' + pts[7][1].toFixed(1) + ', ' +
+                    pts[8][0].toFixed(1) + ' ' + pts[8][1].toFixed(1) + ', ' +
+                    pts[9][0].toFixed(1) + ' ' + pts[9][1].toFixed(1)
+        );
+    }
+
+    function lerpPoints(a, b, t) {
+        var out = [];
+        for (var i = 0; i < a.length; i++) {
+            out.push([
+                a[i][0] + (b[i][0] - a[i][0]) * t,
+                a[i][1] + (b[i][1] - a[i][1]) * t
+            ]);
+        }
+        return out;
+    }
+
+    function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function easeOutBack(t) {
+        var c1 = 1.70158;
+        var c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function resizeSparks() {
+        if (!sparksCanvas || !sCtx) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var rect = sparksCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        sparksCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+        sparksCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+        sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function svgToSparkCoords(x, y) {
+        if (!sparksCanvas) return { x: 0, y: 0 };
+        var canvasRect = sparksCanvas.getBoundingClientRect();
+        var ctm = introSvg.getScreenCTM();
+        if (ctm) {
+            var pt = introSvg.createSVGPoint();
+            pt.x = x;
+            pt.y = y;
+            var screenPt = pt.matrixTransform(ctm);
+            return {
+                x: screenPt.x - canvasRect.left,
+                y: screenPt.y - canvasRect.top
+            };
+        }
+        var svgRect = introSvg.getBoundingClientRect();
+        return {
+            x: (x / 920) * svgRect.width + (svgRect.left - canvasRect.left),
+            y: (y / 260) * svgRect.height + (svgRect.top - canvasRect.top)
+        };
+    }
+
+    function emitSparks(svgX, svgY, color, count) {
+        if (!sparksCanvas || !sCtx) return;
+        var pos = svgToSparkCoords(svgX, svgY);
+        for (var i = 0; i < count; i++) {
+            var angle = Math.random() * Math.PI * 2;
+            var speed = Math.random() * 1.8 + 0.35;
+            sparks.push({
+                x: pos.x + (Math.random() - 0.5) * 4,
+                y: pos.y + (Math.random() - 0.5) * 4,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed - 0.35,
+                r: Math.random() * 2.1 + 0.7,
+                life: 1,
+                decay: Math.random() * 0.026 + 0.016,
+                color: color
+            });
+        }
+        if (!sparksRaf) {
+            sparksRaf = requestAnimationFrame(tickSparks);
+        }
+    }
+
+    function tickSparks() {
+        var rect = sparksCanvas.getBoundingClientRect();
+        sCtx.clearRect(0, 0, rect.width, rect.height);
+        for (var i = sparks.length - 1; i >= 0; i--) {
+            var p = sparks[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.025;
+            p.life -= p.decay;
+            if (p.life <= 0) {
+                sparks.splice(i, 1);
+                continue;
+            }
+            sCtx.globalAlpha = p.life * 0.9;
+            sCtx.fillStyle = p.color;
+            sCtx.shadowColor = p.color;
+            sCtx.shadowBlur = 10;
+            sCtx.beginPath();
+            sCtx.arc(p.x, p.y, p.r * (0.5 + 0.5 * p.life), 0, Math.PI * 2);
+            sCtx.fill();
+        }
+        sCtx.globalAlpha = 1;
+        sCtx.shadowBlur = 0;
+        if (sparks.length > 0) {
+            sparksRaf = requestAnimationFrame(tickSparks);
+        } else {
+            sparksRaf = null;
+        }
+    }
+
+    function sleep(ms, token) {
+        return new Promise(function(resolve) {
+            setTimeout(function() {
+                resolve(token === runToken);
+            }, ms);
+        });
+    }
+
+    function lightSpot(key, color) {
+        var el = spotMap[key];
+        if (!el) return;
+        el.style.background = 'radial-gradient(circle, ' + color + ' 0%, rgba(0,0,0,0) 70%)';
+        el.classList.remove('is-fading');
+        void el.offsetWidth;
+        el.classList.add('is-lit');
+    }
+
+    function fadeSpot(key, delayMs, token) {
+        setTimeout(function() {
+            if (token !== runToken) return;
+            var el = spotMap[key];
+            if (!el) return;
+            el.classList.remove('is-lit');
+            el.classList.add('is-fading');
+        }, delayMs);
+    }
+
+    function setGlyphGlow(el, color, glow) {
+        if (!el) return;
+        el.style.filter = 'drop-shadow(0 0 8px ' + glow + ') drop-shadow(0 0 22px ' + color + ')';
+    }
+
+    function settleGlyphToGold(el, delayMs, token) {
+        setTimeout(function() {
+            if (token !== runToken) return;
+            el.style.filter = 'drop-shadow(0 0 6px rgba(212,175,55,0.28))';
+        }, delayMs);
+    }
+
+    function setPenTip(x, y, color, glow, visible) {
+        if (!penTip) return;
+        if (!visible) {
+            penTip.style.opacity = '0';
+            return;
+        }
+        penTip.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
+        if (penStopMid) penStopMid.setAttribute('stop-color', glow);
+        if (penStopOut) penStopOut.setAttribute('stop-color', color);
+        penTip.style.opacity = '1';
+    }
+
+    function hideStroke(el) {
+        var len = el.getTotalLength();
+        el.style.strokeDasharray = len + ' ' + len;
+        el.style.strokeDashoffset = len;
+        el.style.opacity = '1';
+        el.style.filter = 'none';
+    }
+
+    function drawStroke(el, duration, pal, token, options) {
+        options = options || {};
+        var len = el.getTotalLength();
+        el.style.strokeDasharray = len + ' ' + len;
+        el.style.strokeDashoffset = len;
+        el.style.opacity = '1';
+        setGlyphGlow(el, pal.color, pal.glow);
+        if (options.spotKey) lightSpot(options.spotKey, pal.color);
+
+        return new Promise(function(resolve) {
+            var start = performance.now();
+            function frame(now) {
+                if (token !== runToken) { resolve(false); return; }
+                var p = Math.min((now - start) / duration, 1);
+                var e = easeInOutCubic(p);
+                el.style.strokeDashoffset = (len * (1 - e)).toFixed(2);
+                var pt = el.getPointAtLength(len * e);
+                setPenTip(pt.x, pt.y, pal.color, pal.glow, p < 0.985);
+                if (Math.random() < (options.sparkRate || 0.65)) {
+                    emitSparks(pt.x, pt.y, pal.glow, 1);
+                }
+                if (p < 1) {
+                    requestAnimationFrame(frame);
+                } else {
+                    el.style.strokeDashoffset = '0';
+                    setPenTip(pt.x, pt.y, pal.color, pal.glow, false);
+                    if (options.spotKey && !options.keepSpot) fadeSpot(options.spotKey, 150, token);
+                    if (!options.keepGlow) settleGlyphToGold(el, 210, token);
+                    resolve(true);
+                }
+            }
+            requestAnimationFrame(frame);
+        });
+    }
+
+    function popDot(el, duration, pal, spotKey, token) {
+        el.style.opacity = '1';
+        setGlyphGlow(el, pal.color, pal.glow);
+        if (spotKey) lightSpot(spotKey, pal.color);
+        var cx = parseFloat(el.getAttribute('cx'));
+        var cy = parseFloat(el.getAttribute('cy'));
+        emitSparks(cx, cy, pal.glow, 10);
+
+        return new Promise(function(resolve) {
+            var start = performance.now();
+            function frame(now) {
+                if (token !== runToken) { resolve(false); return; }
+                var p = Math.min((now - start) / duration, 1);
+                var sc = Math.max(0, easeOutBack(p));
+                el.style.transform = 'scale(' + sc.toFixed(3) + ')';
+                if (p < 1) {
+                    requestAnimationFrame(frame);
+                } else {
+                    el.style.transform = 'scale(1)';
+                    if (spotKey) fadeSpot(spotKey, 160, token);
+                    settleGlyphToGold(el, 220, token);
+                    resolve(true);
+                }
+            }
+            requestAnimationFrame(frame);
+        });
+    }
+
+    function morphXfToF(duration, pal, token) {
+        lightSpot('morph', pal.color);
+        setGlyphGlow(pathSxfXf, pal.color, pal.glow);
+        var lenSample = pathSxfXf.getTotalLength();
+
+        return new Promise(function(resolve) {
+            var start = performance.now();
+            function frame(now) {
+                if (token !== runToken) { resolve(false); return; }
+                var p = Math.min((now - start) / duration, 1);
+                var e = easeInOutCubic(p);
+                var pts = lerpPoints(XF_STRAIGHT, XF_CURVED, e);
+                pathSxfXf.setAttribute('d', buildCubicPath(pts));
+
+                if (Math.random() < 0.72) {
+                    emitSparks(pts[0][0], pts[0][1], pal.glow, 1);
+                    emitSparks(pts[9][0], pts[9][1], pal.glow, 1);
+                }
+                if (p > 0.25 && p < 0.85 && Math.random() < 0.35) {
+                    var mid = pathSxfXf.getPointAtLength(lenSample * (0.2 + Math.random() * 0.6));
+                    emitSparks(mid.x, mid.y, pal.color, 1);
+                }
+
+                if (p < 1) {
+                    requestAnimationFrame(frame);
+                } else {
+                    fadeSpot('morph', 180, token);
+                    settleGlyphToGold(pathSxfXf, 240, token);
+                    resolve(true);
+                }
+            }
+            requestAnimationFrame(frame);
+        });
+    }
+
+    function runShimmerSweep(token) {
+        if (!shimmerOverlayLayer || !shimmerRect) return Promise.resolve(true);
+        shimmerOverlayLayer.innerHTML = '';
+        [pathM, pathI, dotI, pathFMain, pathFBar, pathE, pathSxfS, pathSxfXf, dotSxf].forEach(function(node) {
+            var clone = node.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.style.filter = 'none';
+            clone.style.stroke = node.tagName.toLowerCase() === 'circle' ? 'none' : '#fff8db';
+            clone.style.fill = node.tagName.toLowerCase() === 'circle' ? '#fff8db' : 'none';
+            shimmerOverlayLayer.appendChild(clone);
+        });
+
+        shimmerRect.setAttribute('x', '-260');
+        return new Promise(function(resolve) {
+            var start = performance.now();
+            var dur = 380;
+            function frame(now) {
+                if (token !== runToken) { resolve(false); return; }
+                var p = Math.min((now - start) / dur, 1);
+                var e = easeInOutCubic(p);
+                var x = -260 + e * 1380;
+                shimmerRect.setAttribute('x', x.toFixed(1));
+                if (p < 1) {
+                    requestAnimationFrame(frame);
+                } else {
+                    shimmerOverlayLayer.innerHTML = '';
+                    resolve(true);
+                }
+            }
+            requestAnimationFrame(frame);
+        });
+    }
+
+    function resetStage() {
+        runToken++;
+        sparks.length = 0;
+        if (sparksCanvas && sCtx) {
+            sCtx.clearRect(0, 0, sparksCanvas.width, sparksCanvas.height);
+        }
+        pathSxfXf.setAttribute('d', buildCubicPath(XF_STRAIGHT));
+        [pathM, pathI, pathFMain, pathFBar, pathE, pathSxfS, pathSxfXf].forEach(hideStroke);
+        [dotI, dotSxf].forEach(function(d) {
+            d.style.opacity = '0';
+            d.style.transform = 'scale(0)';
+            d.style.filter = 'none';
+        });
+        if (glyphDivider) glyphDivider.classList.remove('show');
+        if (subtitle) subtitle.classList.remove('show');
+        if (shimmerOverlayLayer) shimmerOverlayLayer.innerHTML = '';
+        setPenTip(0, 0, '#d4af37', '#f4d46a', false);
+        Object.keys(spotMap).forEach(function(k) {
+            if (spotMap[k]) spotMap[k].classList.remove('is-lit', 'is-fading');
+        });
+        return runToken;
+    }
+
+    function exitIntro(token) {
+        if (token !== undefined && token !== runToken) return;
+        overlay.classList.add('is-exiting');
+        rootEl.classList.remove('mife-intro-active', 'mife-intro-lock');
+        setTimeout(function() {
+            if (token === undefined || token === runToken) {
+                overlay.classList.add('is-hidden');
+                overlay.classList.remove('is-exiting');
+            }
+        }, 620);
+    }
+
+    async function playIntro() {
+        rootEl.classList.remove('mife-intro-skip-state');
+        overlay.classList.remove('is-hidden', 'is-exiting');
+        rootEl.classList.add('mife-intro-active', 'mife-intro-lock');
+        try { sessionStorage.setItem('mife_intro_seen', '1'); } catch (e) {}
+
+        // 确保覆盖层可见后再测量 canvas 尺寸
+        resizeSparks();
+        var token = resetStage();
+
+        if (!(await sleep(80, token))) return;
+
+        // 1. 流式绘制艺术体 "mife"（黑金同色系逐字打光，约 3 秒总时长）
+        if (!(await drawStroke(pathM, 260, PALETTE.m, token, { spotKey: 'm' }))) return;
+        if (!(await sleep(20, token))) return;
+
+        if (!(await drawStroke(pathI, 120, PALETTE.i, token, { spotKey: 'i', keepSpot: true }))) return;
+        var iDotPromise = popDot(dotI, 110, PALETTE.i, 'i', token);
+        if (!(await sleep(30, token))) return;
+
+        if (!(await drawStroke(pathFMain, 230, PALETTE.f, token, { spotKey: 'f', keepSpot: true, keepGlow: true }))) return;
+        if (!(await drawStroke(pathFBar, 85, PALETTE.f, token, { spotKey: 'f' }))) return;
+        settleGlyphToGold(pathFMain, 200, token);
+        if (!(await sleep(20, token))) return;
+
+        if (!(await drawStroke(pathE, 180, PALETTE.e, token, { spotKey: 'e' }))) return;
+        await iDotPromise;
+
+        if (glyphDivider) glyphDivider.classList.add('show');
+        if (!(await sleep(60, token))) return;
+
+        // 2. 右侧 sxf 三步演变：s -> 切入 \ 成 x -> 弯曲形变为 f -> 点亮装饰点
+        if (!(await drawStroke(pathSxfS, 220, PALETTE.s, token, { spotKey: 's', sparkRate: 0.75 }))) return;
+        if (!(await sleep(45, token))) return;
+
+        if (!(await drawStroke(pathSxfXf, 150, PALETTE.x, token, { spotKey: 'x', keepGlow: true, sparkRate: 0.75 }))) return;
+        if (!(await sleep(140, token))) return;
+
+        if (!(await morphXfToF(250, PALETTE.morph, token))) return;
+        if (!(await sleep(30, token))) return;
+
+        if (!(await popDot(dotSxf, 130, PALETTE.dot, 'dot', token))) return;
+
+        // 3. 副标题显现 + 全场黑金扫光 + 缩放光晕淡出退场
+        if (subtitle) subtitle.classList.add('show');
+        if (!(await sleep(50, token))) return;
+        if (!(await runShimmerSweep(token))) return;
+        if (!(await sleep(160, token))) return;
+        exitIntro(token);
+    }
+
+    window.addEventListener('resize', function() {
+        if (rootEl.classList.contains('mife-intro-active')) resizeSparks();
+    }, { passive: true });
+
+    // 首页点击头像允许手动重播进入动画
+    var heroAvatar = document.querySelector('.hero .avatar');
+    if (heroAvatar) {
+        heroAvatar.addEventListener('click', function() {
+            playIntro();
+        });
+    }
+
+    // 首次会话自动播放（若已看过或开启减少动态偏好则跳过）
+    if (!rootEl.classList.contains('mife-intro-skip-state')) {
+        playIntro();
+    }
 })();
 </script>
 

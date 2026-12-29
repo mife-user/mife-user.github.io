@@ -12,6 +12,9 @@ enableRobotsTXT = true
   [markup.goldmark.renderer]
     unsafe = true
 
+[frontmatter]
+  lastmod = ['lastmod', 'date', 'publishDate']
+
 [security]
   [security.funcs]
     getenv = ['^HUGO_', '^CI$']

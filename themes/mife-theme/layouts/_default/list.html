@@ -7,7 +7,7 @@
         "count" (len .Pages) "countZh" "项内容" "countEn" "ENTRIES"
     ) }}
     <div class="archive-list">
-        {{ range .Pages }}
+        {{ range .Pages.ByLastmod.Reverse }}
         {{ partial "archive-row.html" (dict "page" . "showSummary" true) }}
         {{ end }}
     </div>

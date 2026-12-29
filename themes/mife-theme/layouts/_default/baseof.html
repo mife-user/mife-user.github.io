@@ -5,9 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} - {{ .Site.Title }}{{ end }}</title>
     {{ partial "seo-meta.html" . }}
+    <script>
+    (function(){try{if(sessionStorage.getItem('mife_intro_seen')==='1'||window.matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('mife-intro-skip-state');}else{document.documentElement.classList.add('mife-intro-active');}}catch(e){}})();
+    </script>
     {{ partial "head.html" . }}
 </head>
 <body>
+    {{ partial "intro.html" . }}
     {{ partial "header.html" . }}
     
     <main>

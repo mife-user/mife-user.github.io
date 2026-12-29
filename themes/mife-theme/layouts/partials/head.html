@@ -16,6 +16,9 @@
         --text-secondary: #b0b0b0;
         --text-muted: #666666;
         --border-color: rgba(42, 42, 42, 0.8);
+        --radius-lg: 4px;
+        --radius-md: 2px;
+        --radius-sm: 2px;
     }
 
     html {
@@ -32,6 +35,9 @@
         background-size: cover;
         background-attachment: scroll;
         min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
         -webkit-background-size: cover;
         -moz-background-size: cover;
         -o-background-size: cover;
@@ -143,7 +149,7 @@
         font-size: 0.85rem;
         background: rgba(26, 26, 26, 0.9);
         border: 1px solid var(--gold-dark);
-        border-radius: 20px;
+        border-radius: var(--radius-md);
         color: var(--gold-primary);
         cursor: pointer;
         transition: all 0.3s ease;
@@ -160,9 +166,11 @@
 
     /* 主容器 */
     body > main {
+        width: 100%;
+        flex: 1 0 auto;
         max-width: 1000px;
         margin: 0 auto;
-        padding: 120px 2rem 2rem;
+        padding: 120px 2rem 4rem;
     }
 
     /* 个人简介 */
@@ -262,7 +270,7 @@
         display: inline-block;
         padding: 0.8rem 1.8rem;
         border: 1px solid var(--border-color);
-        border-radius: 30px;
+        border-radius: var(--radius-md);
         text-decoration: none;
         color: var(--text-secondary);
         transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
@@ -462,7 +470,7 @@
         display: flex;
         justify-content: flex-end;
         gap: 0.4rem;
-        color: #aaa9a1;
+        color: #c7b986;
     }
 
     .archive-row-main {
@@ -581,7 +589,7 @@
         background: var(--bg-card);
         color: var(--gold-primary);
         padding: 0.35rem 0.9rem;
-        border-radius: 6px;
+        border-radius: var(--radius-sm);
         font-size: 0.85rem;
         font-weight: 500;
         border: 1px solid rgba(212, 175, 55, 0.3);
@@ -597,12 +605,14 @@
 
     /* 页脚 */
     body > footer {
+        width: 100%;
+        flex-shrink: 0;
         background: var(--bg-secondary);
         border-top: 1px solid var(--border-color);
         color: var(--text-secondary);
         text-align: center;
         padding: 3rem 2rem;
-        margin-top: 4rem;
+        margin-top: auto;
         backdrop-filter: blur(10px);
     }
 
@@ -630,7 +640,7 @@
         height: 42px;
         padding: 0.5rem 0.9rem;
         border: 1px solid var(--border-color);
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         background: linear-gradient(135deg, rgba(26, 26, 26, 0.8), rgba(18, 18, 18, 0.9));
         color: var(--text-secondary);
         cursor: pointer;
@@ -685,7 +695,7 @@
     /* 分页与归档列表保持同一套克制的视觉语言 */
     .archive-page .pagination-btn {
         border-color: var(--archive-line);
-        border-radius: 2px;
+        border-radius: var(--radius-md);
         background: transparent;
         color: #c7c5bb;
         box-shadow: none;
@@ -846,7 +856,7 @@
         }
 
         body > main {
-            padding: 140px 1rem 1rem;
+            padding: 140px 1rem 2.5rem;
         }
 
         .hero {
@@ -1003,7 +1013,7 @@
             height: 34px;
             padding: 0.35rem 0.6rem;
             font-size: 0.8rem;
-            border-radius: 6px;
+            border-radius: var(--radius-md);
         }
 
         .section-title {
@@ -1036,7 +1046,7 @@
         }
 
         body > main {
-            padding: 90px 0.5rem 0.5rem;
+            padding: 90px 0.5rem 2rem;
         }
     }
 
@@ -1066,7 +1076,7 @@
         text-align: left;
         background: linear-gradient(135deg, rgba(212, 175, 55, 0.08), transparent 65%), rgba(14, 14, 14, 0.92);
         border: 1px solid rgba(212, 175, 55, 0.28);
-        border-radius: 12px;
+        border-radius: var(--radius-lg);
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     }
 
@@ -1087,7 +1097,7 @@
         color: var(--gold-primary);
         background: rgba(212, 175, 55, 0.1);
         border: 1px solid rgba(212, 175, 55, 0.24);
-        border-radius: 8px;
+        border-radius: var(--radius-sm);
     }
 
     .content .embedded-audio-icon svg {
@@ -1250,7 +1260,7 @@
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
         border: 1px solid var(--border-color);
-        border-radius: 12px;
+        border-radius: var(--radius-lg);
         box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65),
                     0 0 24px rgba(212, 175, 55, 0.12);
         opacity: 0;
@@ -1463,7 +1473,7 @@
         align-items: center;
         gap: 0.6rem;
         padding: 0.5rem 0.6rem;
-        border-radius: 8px;
+        border-radius: var(--radius-sm);
         cursor: pointer;
         color: var(--text-secondary);
         font-size: 0.85rem;
@@ -1596,7 +1606,7 @@
     .search-modal {
         background: var(--bg-card);
         border: 1px solid var(--border-color);
-        border-radius: 12px;
+        border-radius: var(--radius-lg);
         width: 90%;
         max-width: 600px;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7),
@@ -1642,7 +1652,7 @@
         cursor: pointer;
         padding: 0.3rem 0.5rem;
         transition: all 0.3s ease;
-        border-radius: 5px;
+        border-radius: var(--radius-sm);
     }
 
     .search-close:hover {
@@ -1657,7 +1667,7 @@
         cursor: pointer;
         padding: 0.5rem 1rem;
         margin-left: 0.5rem;
-        border-radius: 6px;
+        border-radius: var(--radius-sm);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -1699,7 +1709,7 @@
         margin-bottom: 0.8rem;
         background: rgba(26, 26, 26, 0.6);
         border: 1px solid var(--border-color);
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         transition: all 0.3s ease;
         cursor: pointer;
         text-decoration: none;
@@ -1735,7 +1745,7 @@
         background: rgba(212, 175, 55, 0.2);
         color: var(--gold-light);
         padding: 0.2rem 0.6rem;
-        border-radius: 12px;
+        border-radius: var(--radius-sm);
         font-size: 0.75rem;
     }
 
@@ -1785,7 +1795,7 @@
     /* 卡片容器 — JS 注入 --fl-rx/--fl-ry 实现 3D 倾斜 */
     .fl-card {
         position: relative;
-        border-radius: 16px;
+        border-radius: var(--radius-lg);
         transform: perspective(1000px) rotateX(var(--fl-rx, 0deg)) rotateY(var(--fl-ry, 0deg));
         transition: transform 0.25s ease-out;
         transform-style: preserve-3d;
@@ -1823,7 +1833,7 @@
         text-align: center;
         background: linear-gradient(160deg, rgba(30, 30, 30, 0.85), rgba(16, 16, 16, 0.9));
         border: 1px solid var(--border-color);
-        border-radius: 16px;
+        border-radius: var(--radius-lg);
         padding: 2.4rem 1.6rem 1.8rem;
         text-decoration: none;
         color: inherit;
@@ -1976,7 +1986,7 @@
         background: rgba(212, 175, 55, 0.15);
         color: var(--gold-primary);
         padding: 0.12rem 0.6rem;
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         font-weight: 500;
         border: 1px solid rgba(212, 175, 55, 0.25);
     }
@@ -2032,7 +2042,7 @@
         color: var(--bg-primary);
         border: none;
         padding: 0.8rem 2rem;
-        border-radius: 30px;
+        border-radius: var(--radius-md);
         font-size: 1rem;
         font-weight: 600;
         cursor: pointer;
@@ -2073,7 +2083,7 @@
     .modal-content {
         background: var(--bg-card);
         border: 1px solid var(--border-color);
-        border-radius: 12px;
+        border-radius: var(--radius-lg);
         width: 90%;
         max-width: 500px;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7),
@@ -2105,7 +2115,7 @@
         cursor: pointer;
         padding: 0.3rem 0.5rem;
         transition: all 0.3s ease;
-        border-radius: 5px;
+        border-radius: var(--radius-sm);
     }
 
     .modal-close:hover {
@@ -2135,7 +2145,7 @@
         padding: 0.8rem;
         background: rgba(10, 10, 10, 0.8);
         border: 1px solid var(--border-color);
-        border-radius: 6px;
+        border-radius: var(--radius-md);
         color: var(--text-primary);
         font-size: 1rem;
         outline: none;
@@ -2165,7 +2175,7 @@
         border: 1px solid var(--border-color);
         color: var(--text-secondary);
         padding: 0.7rem 1.5rem;
-        border-radius: 6px;
+        border-radius: var(--radius-md);
         cursor: pointer;
         transition: all 0.3s ease;
     }
@@ -2180,7 +2190,7 @@
         border: none;
         color: var(--bg-primary);
         padding: 0.7rem 1.5rem;
-        border-radius: 6px;
+        border-radius: var(--radius-md);
         cursor: pointer;
         transition: all 0.3s ease;
         box-shadow: 0 2px 8px rgba(212, 175, 55, 0.3);
@@ -2263,7 +2273,7 @@
         bottom: 0;
         left: 0;
         height: 3px;
-        border-radius: 3px;
+        border-radius: 1px;
         background: linear-gradient(90deg, var(--gold-primary), var(--gold-light));
         transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1),
                     width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -2277,7 +2287,7 @@
         padding: 0.6rem 1.2rem;
         background: rgba(26, 26, 26, 0.7);
         border: 1px solid rgba(42, 42, 42, 0.6);
-        border-radius: 10px;
+        border-radius: var(--radius-md);
         color: var(--text-secondary);
         cursor: pointer;
         font-size: 0.9rem;
@@ -2323,7 +2333,7 @@
         background: rgba(212, 175, 55, 0.15);
         color: var(--gold-primary);
         padding: 0.1rem 0.5rem;
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         font-weight: 500;
         min-width: 1.4em;
         text-align: center;
@@ -2387,7 +2397,7 @@
         font-size: 0.78rem;
         font-weight: 500;
         padding: 0.15rem 0.65rem;
-        border-radius: 20px;
+        border-radius: var(--radius-sm);
         border: 1px solid rgba(212, 175, 55, 0.25);
         letter-spacing: 0;
     }
@@ -2407,7 +2417,7 @@
         padding: 1rem 1.15rem;
         background: linear-gradient(135deg, rgba(26, 26, 26, 0.7), rgba(18, 18, 18, 0.8));
         border: 1px solid rgba(42, 42, 42, 0.6);
-        border-radius: 10px;
+        border-radius: var(--radius-lg);
         text-decoration: none;
         color: inherit;
         transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -2495,7 +2505,7 @@
         justify-content: center;
         font-size: 1.25rem;
         background: rgba(212, 175, 55, 0.06);
-        border-radius: 10px;
+        border-radius: var(--radius-sm);
         border: 1px solid rgba(212, 175, 55, 0.12);
         transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         position: relative;
@@ -2603,7 +2613,7 @@
             width: 38px;
             height: 38px;
             font-size: 1.1rem;
-            border-radius: 8px;
+            border-radius: var(--radius-sm);
         }
         .fav-item-title {
             font-size: 0.88rem;
@@ -2624,7 +2634,7 @@
         .fav-tab-btn {
             padding: 0.45rem 0.8rem;
             font-size: 0.82rem;
-            border-radius: 8px;
+            border-radius: var(--radius-md);
         }
         .fav-tab-icon {
             font-size: 0.9rem;
@@ -2837,7 +2847,7 @@
     }
     ::-webkit-scrollbar-thumb {
         background: rgba(212, 175, 55, 0.3);
-        border-radius: 5px;
+        border-radius: 2px;
         border: 2px solid #0a0a0a;
     }
     ::-webkit-scrollbar-thumb:hover {
@@ -2912,7 +2922,7 @@
     .content pre.mermaid {
         background: rgba(10, 10, 10, 0.9);
         border: 1px solid var(--border-color);
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         padding: 1.2rem;
         margin: 1.5rem 0;
         overflow-x: auto;
@@ -3573,5 +3583,213 @@
     .content .katex-error {
         color: #ff6b6b;
         font-family: 'SF Mono', 'Consolas', monospace;
+    }
+
+    /* ================= 进入画面（黑金同色系 + 缩放光晕淡出） ================= */
+    html.mife-intro-skip-state #mife-intro {
+        display: none !important;
+    }
+
+    html.mife-intro-lock,
+    html.mife-intro-lock body {
+        overflow: hidden;
+    }
+
+    html.mife-intro-active,
+    html.mife-intro-active body {
+        overflow: hidden;
+        background: #050506 !important;
+    }
+
+    html.mife-intro-active body > header,
+    html.mife-intro-active body > main,
+    html.mife-intro-active body > footer,
+    html.mife-intro-active #musicPlayer,
+    html.mife-intro-active #gold-dust {
+        visibility: hidden !important;
+        opacity: 0 !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        #mife-intro {
+            display: none !important;
+        }
+    }
+
+    .mife-intro-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background-color: #050506;
+        background-image:
+            radial-gradient(ellipse at 50% 48%, #161209 0%, #09090a 56%, #040405 100%);
+        transition:
+            opacity 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+            transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1),
+            filter 0.55s ease;
+        will-change: transform, opacity;
+    }
+
+    .mife-intro-overlay::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(180deg, rgba(212, 175, 55, 0.05) 0%, transparent 12%, transparent 88%, rgba(212, 175, 55, 0.07) 100%),
+            radial-gradient(circle at 50% 50%, transparent 38%, rgba(0, 0, 0, 0.68) 100%);
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .mife-intro-overlay.is-exiting {
+        opacity: 0;
+        transform: scale(1.12);
+        filter: blur(8px);
+        pointer-events: none;
+    }
+
+    .mife-intro-overlay.is-hidden {
+        display: none;
+    }
+
+    .mife-intro-stage {
+        position: relative;
+        z-index: 4;
+        width: min(92vw, 980px);
+        aspect-ratio: 920 / 260;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+    }
+
+    #mife-intro-sparks {
+        position: absolute;
+        inset: -12% -6%;
+        width: 112%;
+        height: 124%;
+        pointer-events: none;
+        z-index: 6;
+    }
+
+    #mife-intro-svg {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        z-index: 5;
+    }
+
+    .mife-spotlight-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2;
+        overflow: visible;
+    }
+
+    .mife-char-spotlight {
+        position: absolute;
+        width: 250px;
+        height: 250px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%) scale(0.45);
+        opacity: 0;
+        filter: blur(28px);
+        pointer-events: none;
+        mix-blend-mode: screen;
+        transition: opacity 0.25s ease, transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
+
+    .mife-char-spotlight.is-lit {
+        opacity: 0.72;
+        transform: translate(-50%, -50%) scale(1.12);
+    }
+
+    .mife-char-spotlight.is-fading {
+        opacity: 0.08;
+        transform: translate(-50%, -50%) scale(0.95);
+        transition: opacity 0.85s ease, transform 0.85s ease;
+    }
+
+    .mife-glyph-stroke {
+        fill: none;
+        stroke: url(#mifeGoldMetalGrad);
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        transition: filter 0.38s ease, opacity 0.45s ease;
+    }
+
+    .mife-glyph-dot {
+        fill: url(#mifeGoldMetalGrad);
+        stroke: none;
+        transform-box: fill-box;
+        transform-origin: center;
+        opacity: 0;
+        transform: scale(0);
+        transition: filter 0.4s ease, opacity 0.35s ease;
+    }
+
+    .mife-glyph-divider {
+        fill: none;
+        stroke: url(#mifeGoldMetalGrad);
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        opacity: 0;
+        transition: opacity 0.5s ease;
+    }
+
+    .mife-glyph-divider.show {
+        opacity: 0.32;
+    }
+
+    #mife-pen-tip {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease;
+    }
+
+    #mife-shimmer-rect {
+        pointer-events: none;
+    }
+
+    .mife-intro-subtitle {
+        position: relative;
+        z-index: 5;
+        margin-top: 0.65rem;
+        font-size: 0.86rem;
+        letter-spacing: 0.24em;
+        color: rgba(212, 175, 55, 0.72);
+        opacity: 0;
+        transform: translateY(8px);
+        transition: opacity 0.6s ease, transform 0.6s ease;
+        user-select: none;
+    }
+
+    .mife-intro-subtitle.show {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    @media (max-width: 720px) {
+        .mife-intro-stage {
+            width: 96vw;
+        }
+
+        .mife-char-spotlight {
+            width: 150px;
+            height: 150px;
+            filter: blur(20px);
+        }
+
+        .mife-intro-subtitle {
+            font-size: 0.74rem;
+            letter-spacing: 0.18em;
+        }
     }
 </style>
