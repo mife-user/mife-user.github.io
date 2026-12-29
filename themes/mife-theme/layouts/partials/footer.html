@@ -8,16 +8,48 @@
 
 <!-- 音乐播放器 -->
 {{- $audioDir := "static/audio" -}}
-{{- $playlistData := slice -}}
+{{- $audioFiles := slice -}}
+{{- $audioMap := newScratch -}}
 {{- if fileExists $audioDir -}}
   {{- range readDir $audioDir -}}
-    {{- $name := .Name -}}
-    {{- $lowerExt := path.Ext $name | lower -}}
-    {{- if or (eq $lowerExt ".mp3") (eq $lowerExt ".ogg") (eq $lowerExt ".wav") (eq $lowerExt ".flac") (eq $lowerExt ".m4a") -}}
-      {{- $title := strings.TrimSuffix (path.Ext $name) $name -}}
-      {{- $entry := dict "title" $title "src" (printf "/audio/%s" $name) -}}
-      {{- $playlistData = $playlistData | append $entry -}}
+    {{- if not .IsDir -}}
+      {{- $name := .Name -}}
+      {{- $lowerExt := path.Ext $name | lower -}}
+      {{- if or (eq $lowerExt ".mp3") (eq $lowerExt ".ogg") (eq $lowerExt ".wav") (eq $lowerExt ".flac") (eq $lowerExt ".m4a") -}}
+        {{- $title := strings.TrimSuffix (path.Ext $name) $name -}}
+        {{- $entry := dict "title" $title "src" (printf "/audio/%s" $name) -}}
+        {{- $audioFiles = $audioFiles | append $name -}}
+        {{- $audioMap.Set $name $entry -}}
+      {{- end -}}
     {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $playlistData := slice -}}
+{{- $seen := newScratch -}}
+{{- with hugo.Data.playlist -}}
+  {{- range . -}}
+    {{- $file := "" -}}
+    {{- $customTitle := "" -}}
+    {{- if reflect.IsMap . -}}
+      {{- $file = index . "file" | default "" -}}
+      {{- $customTitle = index . "title" | default "" -}}
+    {{- else -}}
+      {{- $file = . -}}
+    {{- end -}}
+    {{- $entry := $audioMap.Get $file -}}
+    {{- if and $entry (not ($seen.Get $file)) -}}
+      {{- if $customTitle -}}
+        {{- $entry = dict "title" $customTitle "src" (index $entry "src") -}}
+      {{- end -}}
+      {{- $playlistData = $playlistData | append $entry -}}
+      {{- $seen.Set $file true -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- range $audioFiles -}}
+  {{- if not ($seen.Get .) -}}
+    {{- $playlistData = $playlistData | append ($audioMap.Get .) -}}
+    {{- $seen.Set . true -}}
   {{- end -}}
 {{- end -}}
 <div class="music-player" id="musicPlayer">
@@ -62,11 +94,51 @@
 
 <script>
     let currentLang = 'zh';
+    const __mifePageCleanups = [];
+    window.__mifeOnPageLeave = function(fn) {
+        if (typeof fn === 'function') __mifePageCleanups.push(fn);
+    };
+    function runMifePageCleanups() {
+        while (__mifePageCleanups.length) {
+            var fn = __mifePageCleanups.pop();
+            try { fn(); } catch (e) {}
+        }
+    }
+
     // ========== 音乐播放器 ==========
-    // 播放列表 — Hugo 构建时自动扫描 static/audio/ 目录生成
+    // 播放列表 — 按 data/playlist.json 排序，未列出的 static/audio/ 音频自动追加
     const playlist = {{ $playlistData | jsonify | safeJS }};
+    const MUSIC_STATE_KEY = 'mife_music_state';
     let currentTrack = 0;
     let isPlaying = false;
+    let pendingResumeTime = null;
+    let lastSaveTs = 0;
+
+    function loadMusicState() {
+        try {
+            var raw = sessionStorage.getItem(MUSIC_STATE_KEY);
+            if (!raw) return null;
+            var parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function saveMusicState(force) {
+        if (!playlist.length || !playlist[currentTrack]) return;
+        var now = Date.now();
+        if (!force && now - lastSaveTs < 1000) return;
+        lastSaveTs = now;
+        try {
+            sessionStorage.setItem(MUSIC_STATE_KEY, JSON.stringify({
+                src: playlist[currentTrack].src,
+                index: currentTrack,
+                time: isFinite(bgMusic.currentTime) ? bgMusic.currentTime : 0,
+                playing: isPlaying
+            }));
+        } catch (e) {}
+    }
 
     const musicPlayer = document.getElementById('musicPlayer');
     const musicBtn    = document.getElementById('musicBtn');
@@ -83,6 +155,27 @@
     // 无曲目时隐藏整个播放器
     if (!playlist.length) {
         musicPlayer.style.display = 'none';
+    }
+
+    // 恢复上次播放状态（供整页刷新 / F5 兜底）
+    const savedMusicState = loadMusicState();
+    if (savedMusicState && playlist.length) {
+        var restoredIndex = -1;
+        if (typeof savedMusicState.src === 'string') {
+            restoredIndex = playlist.findIndex(function(track) { return track.src === savedMusicState.src; });
+        }
+        if (restoredIndex < 0 && typeof savedMusicState.index === 'number' &&
+            savedMusicState.index >= 0 && savedMusicState.index < playlist.length) {
+            restoredIndex = savedMusicState.index;
+        }
+        currentTrack = restoredIndex >= 0 ? restoredIndex : 0;
+        if (bgMusic.getAttribute('src') !== playlist[currentTrack].src) {
+            bgMusic.src = playlist[currentTrack].src;
+        }
+        if (typeof savedMusicState.time === 'number' && isFinite(savedMusicState.time) && savedMusicState.time > 0) {
+            pendingResumeTime = savedMusicState.time;
+            musicCur.textContent = fmtTime(savedMusicState.time);
+        }
     }
 
     // 渲染播放列表（标题用 textContent 写入，避免文件名中的特殊字符被解析为 HTML）
@@ -106,9 +199,11 @@
         musicBtn.classList.toggle('playing', playing);
         musicBtn.classList.toggle('paused', !playing);
         panelPlayBtn.classList.toggle('playing', playing);
+        saveMusicState(true);
     }
 
     function updateTrackSrc() {
+        pendingResumeTime = null;
         bgMusic.src = playlist[currentTrack].src;
         bgMusic.load();
         // 重置进度条
@@ -116,6 +211,19 @@
         musicSeek.style.setProperty('--seek-pct', '0%');
         musicCur.textContent = '00:00';
         musicDur.textContent = '00:00';
+    }
+
+    function applyPendingResumeTime() {
+        if (pendingResumeTime === null || bgMusic.readyState < 1) return;
+        var targetTime = isFinite(bgMusic.duration) && bgMusic.duration > 0
+            ? Math.min(pendingResumeTime, Math.max(0, bgMusic.duration - 0.5))
+            : pendingResumeTime;
+        try {
+            bgMusic.currentTime = targetTime;
+        } catch (e) {}
+        musicSeek.value = targetTime;
+        updateSeekUI();
+        pendingResumeTime = null;
     }
 
     function playTrack() {
@@ -152,6 +260,7 @@
         updateTrackSrc();
         playTrack();
         syncActiveItem();
+        saveMusicState(true);
     }
 
     function nextTrack() {
@@ -160,6 +269,7 @@
         updateTrackSrc();
         if (isPlaying) playTrack();
         syncActiveItem();
+        saveMusicState(true);
     }
 
     function prevTrack() {
@@ -168,6 +278,7 @@
         updateTrackSrc();
         if (isPlaying) playTrack();
         syncActiveItem();
+        saveMusicState(true);
     }
 
     function syncActiveItem() {
@@ -286,37 +397,69 @@
             musicSeek.max = bgMusic.duration;
             musicDur.textContent = fmtTime(bgMusic.duration);
         }
+        applyPendingResumeTime();
     });
+
+    if (bgMusic.readyState >= 1) {
+        if (isFinite(bgMusic.duration)) {
+            musicSeek.max = bgMusic.duration;
+            musicDur.textContent = fmtTime(bgMusic.duration);
+        }
+        applyPendingResumeTime();
+    }
 
     bgMusic.addEventListener('timeupdate', function() {
         if (seeking) return;
         musicSeek.value = bgMusic.currentTime;
         updateSeekUI();
+        saveMusicState(false);
     });
 
     // 拖拽中实时跳转，松开后恢复自动同步
     musicSeek.addEventListener('input', function() {
         seeking = true;
+        pendingResumeTime = null;
         bgMusic.currentTime = parseFloat(musicSeek.value);
         updateSeekUI();
     });
 
     musicSeek.addEventListener('change', function() {
         seeking = false;
+        saveMusicState(true);
     });
 
-    // 曲目结束时自动播放下一首
-    bgMusic.addEventListener('ended', nextTrack);
+    bgMusic.addEventListener('play', function() { saveMusicState(true); });
+    bgMusic.addEventListener('pause', function() { saveMusicState(true); });
 
-    // 页面加载完成后尝试自动播放；正文音频已播放时不打断它。
+    // 曲目结束时自动播放下一首
+    bgMusic.addEventListener('ended', function() {
+        nextTrack();
+        saveMusicState(true);
+    });
+
+    window.addEventListener('pagehide', function() { saveMusicState(true); });
+    window.addEventListener('beforeunload', function() { saveMusicState(true); });
+
+    // 页面加载完成后尝试自动播放；正文音频已播放或上次主动暂停时不打断/不强播。
     window.addEventListener('load', function() {
         if (!playlist.length) return;
         var embeddedPlaying = Array.from(document.querySelectorAll('.embedded-audio-element'))
             .some(function(audio) { return !audio.paused; });
+        if (savedMusicState && savedMusicState.playing === false) {
+            setPlayState(false);
+            return;
+        }
         if (!embeddedPlaying) playTrack();
     });
 
     renderPlaylist();
+
+    function applyLanguage(root) {
+        var scope = root || document;
+        scope.querySelectorAll('[data-zh][data-en]').forEach(function(el) {
+            el.textContent = currentLang === 'zh' ? el.getAttribute('data-zh') : el.getAttribute('data-en');
+        });
+    }
 
     function toggleLanguage() {
         currentLang = currentLang === 'zh' ? 'en' : 'zh';
@@ -325,9 +468,7 @@
         document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
 
         // 更新所有具有 data-zh 和 data-en 属性的元素
-        document.querySelectorAll('[data-zh][data-en]').forEach(el => {
-            el.textContent = currentLang === 'zh' ? el.getAttribute('data-zh') : el.getAttribute('data-en');
-        });
+        applyLanguage(document);
 
         // 通知分页组件语言已切换
         document.dispatchEvent(new CustomEvent('languagechange', { detail: { lang: currentLang } }));
@@ -439,7 +580,7 @@
         allPosts.push({
             title: {{ .Title | jsonify | safeJS }},
             date: {{ .Lastmod.Format "2006-01-02" | jsonify | safeJS }},
-            permalink: {{ .Permalink | jsonify | safeJS }},
+            permalink: {{ .RelPermalink | jsonify | safeJS }},
             tags: {{ if .Params.tags }}{{ delimit .Params.tags "\", \"" | printf "[\"%s\"]" | safeJS }}{{ else }}[]{{ end }},
             summary: {{ .Summary | truncate 100 | jsonify | safeJS }},
             section: "posts"
@@ -450,7 +591,7 @@
         allPosts.push({
             title: {{ .Title | jsonify | safeJS }},
             date: {{ .Lastmod.Format "2006-01-02" | jsonify | safeJS }},
-            permalink: {{ .Permalink | jsonify | safeJS }},
+            permalink: {{ .RelPermalink | jsonify | safeJS }},
             tags: {{ if .Params.tags }}{{ delimit .Params.tags "\", \"" | printf "[\"%s\"]" | safeJS }}{{ else }}[]{{ end }},
             summary: {{ .Summary | truncate 100 | jsonify | safeJS }},
             section: "projects"
@@ -487,7 +628,7 @@
 
 <!-- 文章分页 -->
 <script>
-(function() {
+function initPostPagination() {
     var POSTS_PER_PAGE = 5;
     var postList = document.getElementById('post-list');
     var paginationEl = document.getElementById('post-pagination');
@@ -560,52 +701,44 @@
     });
 
     // 语言切换时重新渲染按钮
-    document.addEventListener('languagechange', function() {
+    function onLangChange() {
         renderButtons();
-    });
+    }
+    document.addEventListener('languagechange', onLangChange);
+    if (window.__mifeOnPageLeave) {
+        window.__mifeOnPageLeave(function() {
+            document.removeEventListener('languagechange', onLangChange);
+        });
+    }
 
     // 初次加载不改变滚动位置
     showPage(1, false);
-})();
+}
+initPostPagination();
 </script>
 
 <!-- 全局动效：滚动渐入 / 导航栏滚动收缩 / 当前页导航高亮 -->
 <script>
-(function() {
-    var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    // 导航栏滚动收缩
-    var siteHeader = document.querySelector('body > header');
-    if (siteHeader) {
-        var headerTicking = false;
-        var updateHeader = function() {
-            siteHeader.classList.toggle('scrolled', window.scrollY > 40);
-            headerTicking = false;
-        };
-        window.addEventListener('scroll', function() {
-            if (!headerTicking) {
-                requestAnimationFrame(updateHeader);
-                headerTicking = true;
-            }
-        }, { passive: true });
-        updateHeader();
-    }
-
-    // 当前页导航高亮（首页锚点链接不高亮）
+function updateNavActive() {
     var currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
-    if (currentPath !== '/') {
-        document.querySelectorAll('.nav-links a').forEach(function(link) {
-            var linkPath = new URL(link.href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
-            if (linkPath === currentPath) {
-                link.classList.add('active');
-            }
-        });
-    }
+    document.querySelectorAll('.nav-links a').forEach(function(link) {
+        link.classList.remove('active');
+        if (currentPath === '/') return;
+        var linkPath = new URL(link.href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+        if (linkPath === currentPath) {
+            link.classList.add('active');
+        }
+    });
+}
 
+function initScrollReveal() {
+    var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // 列表保持静止；收藏页已有专属入场动画。
     if (reduceMotion || !('IntersectionObserver' in window)) return;
 
-    var targets = document.querySelectorAll('.user-card, .section-title');
+    var mainEl = document.querySelector('main');
+    if (!mainEl) return;
+    var targets = mainEl.querySelectorAll('.user-card, .section-title');
     var delayByParent = new Map();
     var revealEls = [];
 
@@ -640,6 +773,34 @@
     revealEls.forEach(function(el) {
         observer.observe(el);
     });
+
+    if (window.__mifeOnPageLeave) {
+        window.__mifeOnPageLeave(function() {
+            observer.disconnect();
+        });
+    }
+}
+
+(function() {
+    // 导航栏滚动收缩
+    var siteHeader = document.querySelector('body > header');
+    if (siteHeader) {
+        var headerTicking = false;
+        var updateHeader = function() {
+            siteHeader.classList.toggle('scrolled', window.scrollY > 40);
+            headerTicking = false;
+        };
+        window.addEventListener('scroll', function() {
+            if (!headerTicking) {
+                requestAnimationFrame(updateHeader);
+                headerTicking = true;
+            }
+        }, { passive: true });
+        updateHeader();
+    }
+
+    updateNavActive();
+    initScrollReveal();
 })();
 </script>
 
@@ -731,10 +892,11 @@
 
 <!-- Mermaid 图表渲染 -->
 <script>
-(function() {
+var initMermaid = (function() {
     var cdnUrl = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
     var localUrl = '{{ "/js/mermaid.min.js" | relURL }}';
     var initialized = false;
+    var mermaidLoadPromise = null;
 
     function loadScript(src) {
         return new Promise(function(resolve, reject) {
@@ -749,7 +911,21 @@
         });
     }
 
-    function renderAll() {
+    function ensureLoaded() {
+        if (window.mermaid) return Promise.resolve();
+        if (!mermaidLoadPromise) {
+            // 优先 CDN，失败回退到本地 static/js/mermaid.min.js
+            mermaidLoadPromise = loadScript(cdnUrl)
+                .catch(function() { return loadScript(localUrl); })
+                .catch(function(err) {
+                    mermaidLoadPromise = null;
+                    throw err;
+                });
+        }
+        return mermaidLoadPromise;
+    }
+
+    function ensureInitialized() {
         if (initialized || !window.mermaid) return;
         initialized = true;
         mermaid.initialize({
@@ -798,29 +974,44 @@
                 altSectionBkgColor: 'rgba(10, 10, 10, 0.6)'
             }
         });
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', function() {
-                mermaid.run({ querySelector: '.mermaid' });
-            });
-        } else {
-            mermaid.run({ querySelector: '.mermaid' });
-        }
     }
 
-    // 优先 CDN，失败回退到本地 static/js/mermaid.min.js
-    loadScript(cdnUrl)
-        .catch(function() { return loadScript(localUrl); })
-        .then(renderAll)
-        .catch(function() { /* 两个源都失败时静默，不影响页面其余功能 */ });
+    return function renderMermaid() {
+        var nodes = Array.prototype.filter.call(
+            document.querySelectorAll('main .mermaid'),
+            function(el) {
+                return el.getAttribute('data-processed') !== 'true' && !el.querySelector('svg');
+            }
+        );
+        if (!nodes.length) return;
+
+        ensureLoaded()
+            .then(function() {
+                if (!window.mermaid) return;
+                ensureInitialized();
+                var pending = nodes.filter(function(el) {
+                    return el.isConnected && el.getAttribute('data-processed') !== 'true' && !el.querySelector('svg');
+                });
+                if (pending.length) {
+                    mermaid.run({ nodes: pending });
+                }
+            })
+            .catch(function() { /* 两个源都失败时静默，不影响页面其余功能 */ });
+    };
 })();
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMermaid);
+} else {
+    initMermaid();
+}
 </script>
 
 <!-- 表格横向滚动：<table> 自身不是 block container，overflow-x 不生效，
      用 div 包裹，超宽表格（如含 KaTeX 公式）在容器内滚动而不是撑破页面 -->
 <script>
-(function() {
-    document.querySelectorAll('.content table').forEach(function(t) {
-        if (t.closest('.katex') || (t.parentElement && t.parentElement.classList.contains('table-wrap'))) return;
+function initTableWrap() {
+    document.querySelectorAll('main .content table').forEach(function(t) {
+        if (t.closest('.katex') || t.closest('.codeblock-wrap') || (t.parentElement && t.parentElement.classList.contains('table-wrap'))) return;
         var wrap = document.createElement('div');
         wrap.className = 'table-wrap';
         wrap.style.overflowX = 'auto';
@@ -829,29 +1020,18 @@
         t.parentNode.insertBefore(wrap, t);
         wrap.appendChild(t);
     });
-})();
+}
+initTableWrap();
 </script>
 
 <!-- KaTeX 数学公式渲染 -->
 <script>
-(function() {
+var initKatex = (function() {
     var katexCdnJs = 'https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js';
     var renderCdnJs = 'https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/auto-render.min.js';
     var katexLocalJs = '{{ "/js/katex.min.js" | relURL }}';
     var renderLocalJs = '{{ "/js/auto-render.min.js" | relURL }}';
-    var rendered = false;
-
-    // 页面中存在行内/块级公式时才加载，避免无公式页面空耗请求
-    var container = document.querySelector('.content');
-    if (!container) return;
-    var html = container.innerHTML;
-    // $$…$$ / \(…\) / \[…\] 任意配对出现即视为有公式；$…$ 要求带命令字符（\ 或 ^），
-    // 避免误伤“价格 $5”这类普通美元符场景
-    var hasMath = /\$\$(?:(?!\$\$)[\s\S])*\$\$/.test(html) ||
-                  /\\\((?:(?!\\\))[\s\S])*\\\)/.test(html) ||
-                  /\\\[(?:(?!\\\])[\s\S])*\\\]/.test(html) ||
-                  /\$\\[A-Za-z]|\$\^/.test(html);
-    if (!hasMath) return;
+    var katexLoadPromise = null;
 
     function loadScript(src) {
         return new Promise(function(resolve, reject) {
@@ -866,31 +1046,184 @@
         });
     }
 
-    function renderMath() {
-        if (rendered || !window.katex || !window.renderMathInElement) return;
-        rendered = true;
-        try {
-            renderMathInElement(container, {
-                delimiters: [
-                    { left: '$$', right: '$$', display: true },
-                    { left: '\\(', right: '\\)', display: false },
-                    { left: '\\[', right: '\\]', display: true },
-                    { left: '$', right: '$', display: false }
-                ],
-                throwOnError: false,
-                errorColor: '#ff6b6b'
-            });
-        } catch (e) { /* 渲染失败不影响页面其余功能 */ }
+    function ensureLoaded() {
+        if (window.katex && window.renderMathInElement) return Promise.resolve();
+        if (!katexLoadPromise) {
+            // 依次加载 katex 核心与 auto-render，CDN 失败回退本地
+            katexLoadPromise = loadScript(katexCdnJs)
+                .catch(function() { return loadScript(katexLocalJs); })
+                .then(function() { return loadScript(renderCdnJs); })
+                .catch(function() { return loadScript(renderLocalJs); })
+                .catch(function(err) {
+                    katexLoadPromise = null;
+                    throw err;
+                });
+        }
+        return katexLoadPromise;
     }
 
-    // 依次加载 katex 核心与 auto-render，CDN 失败回退本地
-    loadScript(katexCdnJs)
-        .catch(function() { return loadScript(katexLocalJs); })
-        .then(function() { return loadScript(renderCdnJs); })
-        .catch(function() { return loadScript(renderLocalJs); })
-        .then(renderMath)
-        .catch(function() { /* 两个源都失败时静默 */ });
+    return function renderKatex() {
+        // 页面中存在行内/块级公式时才加载，避免无公式页面空耗请求
+        var container = document.querySelector('main .content');
+        if (!container) return;
+        var html = container.innerHTML;
+        // $$…$$ / \(…\) / \[…\] 任意配对出现即视为有公式；$…$ 要求带命令字符（\ 或 ^），
+        // 避免误伤“价格 $5”这类普通美元符场景
+        var hasMath = /\$\$(?:(?!\$\$)[\s\S])*\$\$/.test(html) ||
+                      /\\\((?:(?!\\\))[\s\S])*\\\)/.test(html) ||
+                      /\\\[(?:(?!\\\])[\s\S])*\\\]/.test(html) ||
+                      /\$\\[A-Za-z]|\$\^/.test(html);
+        if (!hasMath) return;
+
+        ensureLoaded()
+            .then(function() {
+                if (!container.isConnected || !window.katex || !window.renderMathInElement) return;
+                try {
+                    renderMathInElement(container, {
+                        delimiters: [
+                            { left: '$$', right: '$$', display: true },
+                            { left: '\\(', right: '\\)', display: false },
+                            { left: '\\[', right: '\\]', display: true },
+                            { left: '$', right: '$', display: false }
+                        ],
+                        throwOnError: false,
+                        errorColor: '#ff6b6b'
+                    });
+                } catch (e) { /* 渲染失败不影响页面其余功能 */ }
+            })
+            .catch(function() { /* 两个源都失败时静默 */ });
+    };
 })();
+initKatex();
+</script>
+
+<!-- 代码块复制与长代码折叠 -->
+<script>
+var initCodeBlocks = (function() {
+    var COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+    var CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+    var listenersBound = false;
+
+    function getLang() {
+        return currentLang === 'en' ? 'en' : 'zh';
+    }
+
+    function syncTexts(root) {
+        var scope = root || document;
+        var lang = getLang();
+        scope.querySelectorAll('.codeblock-wrap [data-cb-copy]').forEach(function(btn) {
+            var isCopied = btn.classList.contains('is-copied');
+            btn.setAttribute('aria-label', lang === 'zh' ? (isCopied ? '已复制' : '复制代码') : (isCopied ? 'Copied' : 'Copy code'));
+            var textEl = btn.querySelector('.cb-copy-text');
+            if (textEl) {
+                textEl.textContent = isCopied ? (lang === 'zh' ? '已复制' : 'Copied') : (lang === 'zh' ? '复制' : 'Copy');
+            }
+        });
+        scope.querySelectorAll('.codeblock-wrap [data-cb-toggle]').forEach(function(btn) {
+            var wrap = btn.closest('.codeblock-wrap');
+            var expanded = wrap && wrap.classList.contains('is-expanded');
+            var label = btn.querySelector('.cb-toggle-label');
+            if (label) {
+                var val = label.getAttribute('data-' + lang + (expanded ? '-open' : '-closed'));
+                if (val) label.textContent = val;
+            }
+        });
+    }
+
+    function extractCleanCode(wrap) {
+        var tds = wrap.querySelectorAll('.lntable .lntd');
+        var target = tds.length >= 2
+            ? (tds[1].querySelector('code') || tds[1])
+            : (wrap.querySelector('pre.chroma code') || wrap.querySelector('code'));
+        if (!target) return '';
+        var clone = target.cloneNode(true);
+        clone.querySelectorAll('.ln, .lnt').forEach(function(el) { el.remove(); });
+        return clone.textContent.replace(/\r?\n$/, '');
+    }
+
+    function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+    }
+
+    function showCopied(btn) {
+        var lang = getLang();
+        clearTimeout(btn._cbCopyTimer);
+        btn.classList.add('is-copied');
+        btn.setAttribute('aria-label', lang === 'zh' ? '已复制' : 'Copied');
+        btn.innerHTML = CHECK_ICON + '<span class="cb-copy-text">' + (lang === 'zh' ? '已复制' : 'Copied') + '</span>';
+        btn._cbCopyTimer = setTimeout(function() {
+            var cur = getLang();
+            btn.classList.remove('is-copied');
+            btn.setAttribute('aria-label', cur === 'zh' ? '复制代码' : 'Copy code');
+            btn.innerHTML = COPY_ICON + '<span class="cb-copy-text" data-zh="复制" data-en="Copy">' + (cur === 'zh' ? '复制' : 'Copy') + '</span>';
+        }, 1800);
+    }
+
+    function bindEventsOnce() {
+        if (listenersBound) return;
+        listenersBound = true;
+
+        document.addEventListener('click', function(e) {
+            var copyBtn = e.target && e.target.closest ? e.target.closest('[data-cb-copy]') : null;
+            if (copyBtn) {
+                var wrap = copyBtn.closest('.codeblock-wrap');
+                if (!wrap) return;
+                var text = extractCleanCode(wrap);
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text).then(
+                        function() { showCopied(copyBtn); },
+                        function() { if (fallbackCopy(text)) showCopied(copyBtn); }
+                    );
+                } else {
+                    if (fallbackCopy(text)) showCopied(copyBtn);
+                }
+                return;
+            }
+
+            var toggleBtn = e.target && e.target.closest ? e.target.closest('[data-cb-toggle]') : null;
+            if (toggleBtn) {
+                var cwrap = toggleBtn.closest('.codeblock-wrap');
+                if (!cwrap) return;
+                var expanded = cwrap.classList.toggle('is-expanded');
+                toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                var label = toggleBtn.querySelector('.cb-toggle-label');
+                if (label) {
+                    var lang = getLang();
+                    var val = label.getAttribute('data-' + lang + (expanded ? '-open' : '-closed'));
+                    if (val) label.textContent = val;
+                }
+                if (!expanded) {
+                    var rect = cwrap.getBoundingClientRect();
+                    if (rect.top < 80) {
+                        var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                        cwrap.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+                    }
+                }
+            }
+        });
+
+        document.addEventListener('languagechange', function() {
+            syncTexts(document);
+        });
+    }
+
+    return function(root) {
+        bindEventsOnce();
+        syncTexts(root);
+    };
+})();
+initCodeBlocks(document);
 </script>
 
 <!-- 进入画面动画控制（黑金同色系打光 + 缩放光晕淡出） -->
@@ -1364,18 +1697,264 @@
         if (rootEl.classList.contains('mife-intro-active')) resizeSparks();
     }, { passive: true });
 
-    // 首页点击头像允许手动重播进入动画
-    var heroAvatar = document.querySelector('.hero .avatar');
-    if (heroAvatar) {
-        heroAvatar.addEventListener('click', function() {
+    // 首页点击头像允许手动重播进入动画（事件委托，兼容 PJAX 返回首页）
+    document.addEventListener('click', function(e) {
+        if (e.target && e.target.closest && e.target.closest('.hero .avatar')) {
             playIntro();
-        });
-    }
+        }
+    });
 
     // 首次会话自动播放（若已看过或开启减少动态偏好则跳过）
     if (!rootEl.classList.contains('mife-intro-skip-state')) {
         playIntro();
     }
+})();
+</script>
+
+<!-- 轻量 PJAX 无刷新切页（保持背景音乐播放器、粒子与语言状态持续挂载） -->
+<script>
+(function() {
+    if (!window.history || !window.history.pushState || !window.fetch || !window.DOMParser) return;
+
+    var bar = document.createElement('div');
+    bar.id = 'pjax-bar';
+    bar.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(bar);
+
+    var barTimer = null;
+    function startBar() {
+        clearTimeout(barTimer);
+        bar.style.width = '20%';
+        bar.classList.add('is-loading');
+        barTimer = setTimeout(function() {
+            bar.style.width = '75%';
+        }, 120);
+    }
+    function finishBar() {
+        clearTimeout(barTimer);
+        bar.style.width = '100%';
+        barTimer = setTimeout(function() {
+            bar.classList.remove('is-loading');
+            barTimer = setTimeout(function() {
+                bar.style.width = '0';
+            }, 220);
+        }, 160);
+    }
+    function hideBar() {
+        clearTimeout(barTimer);
+        bar.classList.remove('is-loading');
+        bar.style.width = '0';
+    }
+
+    if ('scrollRestoration' in history) {
+        history.scrollRestoration = 'manual';
+    }
+    history.replaceState({ pjax: true, scrollY: window.scrollY }, '', window.location.href);
+
+    var currentPjaxKey = window.location.pathname + window.location.search;
+    var navToken = 0;
+    var activeController = null;
+    var staticExtRe = /\.(pdf|zip|tar|gz|rar|7z|mp3|ogg|wav|flac|m4a|mp4|webm|png|jpe?g|gif|webp|svg|ico|xml|json|txt)$/i;
+
+    function closeSearchOverlay() {
+        if (searchOverlay && searchOverlay.classList.contains('active')) {
+            searchOverlay.classList.remove('active');
+        }
+    }
+
+    function instantScrollTo(y) {
+        try {
+            window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+        } catch (e) {
+            window.scrollTo(0, y);
+        }
+    }
+
+    function scrollToHashOrY(hash, fallbackY) {
+        if (hash && hash.length > 1) {
+            var rawId = hash.slice(1);
+            var targetId = rawId;
+            try { targetId = decodeURIComponent(rawId); } catch (e) {}
+            var target = document.getElementById(targetId) || document.querySelector('[name="' + targetId.replace(/"/g, '\\"') + '"]');
+            if (target) {
+                target.scrollIntoView();
+                return;
+            }
+        }
+        instantScrollTo(fallbackY);
+    }
+
+    function syncHeadMeta(newDoc) {
+        if (newDoc.title) document.title = newDoc.title;
+        var pairs = [
+            ['link[rel="canonical"]', 'href'],
+            ['meta[name="description"]', 'content'],
+            ['meta[property="og:title"]', 'content'],
+            ['meta[property="og:url"]', 'content']
+        ];
+        pairs.forEach(function(pair) {
+            var curEl = document.head.querySelector(pair[0]);
+            var nextEl = newDoc.head.querySelector(pair[0]);
+            if (curEl && nextEl) {
+                var val = nextEl.getAttribute(pair[1]);
+                if (val !== null) curEl.setAttribute(pair[1], val);
+            }
+        });
+    }
+
+    function executeMainScripts(container) {
+        var scripts = container.querySelectorAll('script');
+        scripts.forEach(function(oldScript) {
+            var type = (oldScript.getAttribute('type') || '').trim().toLowerCase();
+            if (type && type !== 'text/javascript' && type !== 'application/javascript' && type !== 'module') {
+                return;
+            }
+            var fresh = document.createElement('script');
+            for (var i = 0; i < oldScript.attributes.length; i++) {
+                var attr = oldScript.attributes[i];
+                fresh.setAttribute(attr.name, attr.value);
+            }
+            fresh.textContent = oldScript.textContent;
+            if (oldScript.parentNode) {
+                oldScript.parentNode.replaceChild(fresh, oldScript);
+            }
+        });
+    }
+
+    function navigate(targetHref, opts) {
+        opts = opts || {};
+        if (opts.push) {
+            history.replaceState({ pjax: true, scrollY: window.scrollY }, '', window.location.href);
+        }
+
+        if (activeController && typeof activeController.abort === 'function') {
+            activeController.abort();
+        }
+        activeController = typeof AbortController === 'function' ? new AbortController() : null;
+        var token = ++navToken;
+        startBar();
+
+        var fetchOpts = { headers: { 'X-Requested-With': 'PJAX' } };
+        if (activeController) fetchOpts.signal = activeController.signal;
+
+        fetch(targetHref, fetchOpts)
+            .then(function(res) {
+                var ct = (res.headers.get('content-type') || '').toLowerCase();
+                if (!res.ok || ct.indexOf('text/html') === -1) {
+                    throw new Error('PJAX invalid response');
+                }
+                return res.text().then(function(html) {
+                    return { html: html, resUrl: res.url || targetHref };
+                });
+            })
+            .then(function(result) {
+                if (token !== navToken) return;
+
+                var parser = new DOMParser();
+                var doc = parser.parseFromString(result.html, 'text/html');
+                var newMain = doc.querySelector('main');
+                var curMain = document.querySelector('main');
+                if (!newMain || !curMain) {
+                    hideBar();
+                    window.location.href = targetHref;
+                    return;
+                }
+
+                var reqUrl = new URL(targetHref, window.location.href);
+                var finalHref = result.resUrl || targetHref;
+                var parsedFinal = new URL(finalHref, window.location.origin);
+                if (!parsedFinal.hash && reqUrl.hash) {
+                    parsedFinal.hash = reqUrl.hash;
+                    finalHref = parsedFinal.href;
+                }
+
+                // 暂停旧页面正文音频，避免离开后继续出声
+                curMain.querySelectorAll('.embedded-audio-element').forEach(function(audio) {
+                    if (!audio.paused) audio.pause();
+                });
+
+                // 清理旧页面注册的监听器和 Observer
+                runMifePageCleanups();
+
+                // 在执行新页面脚本前同步标题、meta 与历史记录
+                syncHeadMeta(doc);
+                if (opts.push) {
+                    history.pushState({ pjax: true, scrollY: 0 }, '', finalHref);
+                }
+                currentPjaxKey = parsedFinal.pathname + parsedFinal.search;
+
+                // 替换 <main> 并重新执行页面内脚本
+                curMain.innerHTML = newMain.innerHTML;
+                executeMainScripts(curMain);
+
+                // 同步语言与重跑全局页面初始化
+                if (currentLang !== 'zh') applyLanguage(curMain);
+                updateNavActive();
+                initPostPagination();
+                initScrollReveal();
+                initTableWrap();
+                initMermaid();
+                initKatex();
+                initCodeBlocks(curMain);
+
+                var fallbackY = opts.push ? 0 : (typeof opts.scrollY === 'number' ? opts.scrollY : 0);
+                requestAnimationFrame(function() {
+                    if (token === navToken) {
+                        scrollToHashOrY(parsedFinal.hash, fallbackY);
+                    }
+                });
+
+                finishBar();
+            })
+            .catch(function(err) {
+                if (err && err.name === 'AbortError') return;
+                hideBar();
+                window.location.href = targetHref;
+            });
+    }
+
+    document.addEventListener('click', function(e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        if (link.hasAttribute('download') || link.hasAttribute('data-no-pjax')) return;
+        if (link.target && link.target !== '_self') return;
+
+        var url;
+        try {
+            url = new URL(link.href, window.location.href);
+        } catch (err) {
+            return;
+        }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+        if (url.origin !== window.location.origin) return;
+        if (staticExtRe.test(url.pathname)) return;
+
+        if (url.pathname === window.location.pathname && url.search === window.location.search) {
+            closeSearchOverlay();
+            if (url.hash) {
+                return;
+            }
+            e.preventDefault();
+            try {
+                window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+            } catch (err) {
+                window.scrollTo(0, 0);
+            }
+            return;
+        }
+
+        e.preventDefault();
+        closeSearchOverlay();
+        navigate(url.href, { push: true });
+    });
+
+    window.addEventListener('popstate', function(e) {
+        var nextKey = window.location.pathname + window.location.search;
+        if (nextKey === currentPjaxKey) return;
+        var scrollY = e.state && typeof e.state.scrollY === 'number' ? e.state.scrollY : 0;
+        navigate(window.location.href, { push: false, scrollY: scrollY });
+    });
 })();
 </script>
 

@@ -119,7 +119,7 @@ termux-setup-storage
 接下来的操作，自己可以尝试，不过我更推荐让ai来帮忙写。如果无需则跳到第十项。
 创建博客文件夹：
  
-```bas 
+```bash 
 hugo new site myblog
 cd myblog 
 ``` 

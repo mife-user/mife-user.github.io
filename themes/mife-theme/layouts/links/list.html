@@ -86,16 +86,22 @@
 <script>
     // 打开添加链接模态框
     function openAddLinkModal() {
-        document.getElementById('addLinkModal').classList.add('active');
+        var el = document.getElementById('addLinkModal');
+        if (el) el.classList.add('active');
     }
 
     // 关闭添加链接模态框
     function closeAddLinkModal() {
-        document.getElementById('addLinkModal').classList.remove('active');
+        var el = document.getElementById('addLinkModal');
+        if (el) el.classList.remove('active');
     }
 
+    window.openAddLinkModal = openAddLinkModal;
+    window.closeAddLinkModal = closeAddLinkModal;
+
     // 提交表单
-    document.getElementById('addLinkForm').addEventListener('submit', function(e) {
+    var addLinkForm = document.getElementById('addLinkForm');
+    if (addLinkForm) addLinkForm.addEventListener('submit', function(e) {
         e.preventDefault();
 
         var blogName = document.getElementById('blogName').value.trim();
@@ -132,7 +138,8 @@
     });
 
     // 点击模态框背景关闭
-    document.getElementById('addLinkModal').addEventListener('click', function(e) {
+    var addLinkModal = document.getElementById('addLinkModal');
+    if (addLinkModal) addLinkModal.addEventListener('click', function(e) {
         if (e.target === this) {
             closeAddLinkModal();
         }
@@ -160,6 +167,12 @@
                 if (io) io.observe(card);
                 else card.classList.add('fl-card--visible');
             });
+
+            if (io && window.__mifeOnPageLeave) {
+                window.__mifeOnPageLeave(function() {
+                    io.disconnect();
+                });
+            }
 
             // 仅桌面端启用 3D 倾斜 + 光斑
             var isFinePointer = window.matchMedia('(pointer: fine)').matches;

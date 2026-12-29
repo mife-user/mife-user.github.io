@@ -6,7 +6,29 @@
     <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} - {{ .Site.Title }}{{ end }}</title>
     {{ partial "seo-meta.html" . }}
     <script>
-    (function(){try{if(sessionStorage.getItem('mife_intro_seen')==='1'||window.matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('mife-intro-skip-state');}else{document.documentElement.classList.add('mife-intro-active');}}catch(e){}})();
+    (function(){
+        var root = document.documentElement;
+        try {
+            var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            var seen = sessionStorage.getItem('mife_intro_seen') === '1';
+            var fromSameOrigin = false;
+            if (!seen && document.referrer) {
+                try {
+                    fromSameOrigin = new URL(document.referrer).origin === window.location.origin;
+                } catch (e) {}
+            }
+            if (seen || reduced || fromSameOrigin) {
+                if (fromSameOrigin) {
+                    try { sessionStorage.setItem('mife_intro_seen', '1'); } catch (e) {}
+                }
+                root.classList.add('mife-intro-skip-state');
+            } else {
+                root.classList.add('mife-intro-active');
+            }
+        } catch (e) {
+            root.classList.add('mife-intro-skip-state');
+        }
+    })();
     </script>
     {{ partial "head.html" . }}
 </head>

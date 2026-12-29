@@ -1,5 +1,106 @@
-{{- if eq .Type "mermaid" -}}
+{{- $rawLang := lower (strings.TrimSpace .Type) -}}
+{{- if eq $rawLang "mermaid" -}}
 <pre class="mermaid">{{ .Inner | safeHTML }}</pre>
 {{- else -}}
-<pre><code class="language-{{ .Type }}">{{ .Inner }}</code></pre>
+  {{- $nameMap := dict
+    "go" "Go" "golang" "Go"
+    "c" "C"
+    "c++" "C++" "cpp" "C++" "cc" "C++" "cxx" "C++" "hpp" "C++"
+    "bash" "Bash" "sh" "Bash" "shell" "Bash" "zsh" "Bash"
+    "powershell" "PowerShell" "ps1" "PowerShell" "pwsh" "PowerShell"
+    "sql" "SQL" "mysql" "SQL" "postgresql" "SQL" "sqlite" "SQL"
+    "yaml" "YAML" "yml" "YAML"
+    "json" "JSON" "jsonc" "JSON"
+    "toml" "TOML"
+    "python" "Python" "py" "Python"
+    "rust" "Rust" "rs" "Rust"
+    "java" "Java"
+    "javascript" "JavaScript" "js" "JavaScript"
+    "typescript" "TypeScript" "ts" "TypeScript"
+    "html" "HTML"
+    "xml" "XML"
+    "css" "CSS"
+    "scss" "SCSS"
+    "markdown" "Markdown" "md" "Markdown"
+    "dockerfile" "Dockerfile" "docker" "Dockerfile"
+    "makefile" "Makefile" "make" "Makefile"
+    "asm" "ASM" "nasm" "ASM" "gas" "ASM"
+    "diff" "Diff" "patch" "Diff"
+    "text" "Text" "txt" "Text" "plaintext" "Text"
+  -}}
+  {{- $classMap := dict
+    "go" "lang-go" "golang" "lang-go"
+    "c" "lang-c"
+    "c++" "lang-cpp" "cpp" "lang-cpp" "cc" "lang-cpp" "cxx" "lang-cpp" "hpp" "lang-cpp"
+    "bash" "lang-bash" "sh" "lang-bash" "shell" "lang-bash" "zsh" "lang-bash"
+    "powershell" "lang-powershell" "ps1" "lang-powershell" "pwsh" "lang-powershell"
+    "sql" "lang-sql" "mysql" "lang-sql" "postgresql" "lang-sql" "sqlite" "lang-sql"
+    "yaml" "lang-yaml" "yml" "lang-yaml"
+    "json" "lang-json" "jsonc" "lang-json"
+    "toml" "lang-toml"
+    "python" "lang-python" "py" "lang-python"
+    "rust" "lang-rust" "rs" "lang-rust"
+    "java" "lang-java"
+    "javascript" "lang-js" "js" "lang-js"
+    "typescript" "lang-ts" "ts" "lang-ts"
+    "html" "lang-html" "xml" "lang-html"
+    "css" "lang-css" "scss" "lang-css"
+    "markdown" "lang-markdown" "md" "lang-markdown"
+    "dockerfile" "lang-docker" "docker" "lang-docker"
+    "makefile" "lang-make" "make" "lang-make"
+    "asm" "lang-asm" "nasm" "lang-asm" "gas" "lang-asm"
+    "diff" "lang-diff" "patch" "lang-diff"
+    "text" "lang-text" "txt" "lang-text" "plaintext" "lang-text"
+  -}}
+  {{- $displayName := "Text" -}}
+  {{- $langClass := "lang-text" -}}
+  {{- if ne $rawLang "" -}}
+    {{- $displayName = index $nameMap $rawLang | default (strings.FirstUpper $rawLang) -}}
+    {{- $langClass = index $classMap $rawLang | default "lang-default" -}}
+  {{- end -}}
+  {{- $title := "" -}}
+  {{- with .Attributes.title -}}
+    {{- $title = printf "%v" . -}}
+  {{- end -}}
+  {{- $trimmed := strings.TrimRight "\n" (replace .Inner "\r\n" "\n") -}}
+  {{- $lineCount := cond (eq $trimmed "") 0 (len (split $trimmed "\n")) -}}
+  {{- $collapsible := gt $lineCount 25 -}}
+  {{- if isset .Attributes "collapse" -}}
+    {{- $cs := lower (printf "%v" (index .Attributes "collapse")) -}}
+    {{- if or (eq $cs "false") (eq $cs "0") (eq $cs "") -}}
+      {{- $collapsible = false -}}
+    {{- else -}}
+      {{- $collapsible = true -}}
+    {{- end -}}
+  {{- end -}}
+<div class="codeblock-wrap {{ $langClass }}{{ if $collapsible }} is-collapsible{{ end }}" data-code-lang="{{ or $rawLang "text" }}" data-lines="{{ $lineCount }}">
+  <div class="codeblock-header">
+    <div class="cb-meta">
+      <span class="cb-lang-dot" aria-hidden="true"></span>
+      <span class="cb-lang-name">{{ $displayName }}</span>
+      {{- if $title }}
+      <span class="cb-filename">{{ $title }}</span>
+      {{- end }}
+    </div>
+    <button type="button" class="cb-copy-btn" data-cb-copy aria-label="复制代码">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+      <span class="cb-copy-text" data-zh="复制" data-en="Copy">复制</span>
+    </button>
+  </div>
+  <div class="codeblock-body">
+    {{- if $rawLang -}}
+      {{ (transform.HighlightCodeBlock .).Wrapped }}
+    {{- else -}}
+      {{ transform.Highlight .Inner "plaintext" .Options }}
+    {{- end -}}
+  </div>
+  {{- if $collapsible }}
+  <div class="cb-collapse-fade">
+    <button type="button" class="cb-toggle-btn" data-cb-toggle aria-expanded="false">
+      <span class="cb-toggle-label" data-zh-closed="展开全部代码（共 {{ $lineCount }} 行）" data-en-closed="Expand full code ({{ $lineCount }} lines)" data-zh-open="收起代码" data-en-open="Collapse code">展开全部代码（共 {{ $lineCount }} 行）</span>
+      <span class="arrow" aria-hidden="true">▼</span>
+    </button>
+  </div>
+  {{- end }}
+</div>
 {{- end -}}

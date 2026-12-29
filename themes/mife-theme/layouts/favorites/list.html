@@ -139,13 +139,21 @@
 
     // 窗口大小变化时重新计算指示器位置
     var resizeTimer;
-    window.addEventListener('resize', function() {
+    function onResize() {
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(function() {
             var currentActive = document.querySelector('.fav-tab-btn.active');
             moveIndicator(currentActive);
         }, 150);
-    });
+    }
+    window.addEventListener('resize', onResize);
+
+    if (window.__mifeOnPageLeave) {
+        window.__mifeOnPageLeave(function() {
+            clearTimeout(resizeTimer);
+            window.removeEventListener('resize', onResize);
+        });
+    }
 
     // 初始显示的分类卡片入场动画
     var initialPanel = document.querySelector('.fav-category.active');

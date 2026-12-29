@@ -173,40 +173,6 @@
         margin: 0.5rem 0;
     }
 
-    /* 代码块 */
-    .content pre {
-        margin: 1.5rem 0;
-        padding: 1.2rem;
-        background: rgba(10, 10, 10, 0.9);
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius-md);
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        position: relative;
-    }
-
-    .content code {
-        font-family: 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', Consolas, Monaco, 'Courier New', monospace;
-        font-size: 0.9em;
-        background: rgba(26, 26, 26, 0.8);
-        padding: 0.2rem 0.5rem;
-        border-radius: var(--radius-sm);
-        color: var(--gold-light);
-    }
-
-    .content pre code {
-        background: transparent;
-        padding: 0;
-        color: inherit;
-        font-size: 0.85rem;
-        line-height: 1.6;
-    }
-
-    .content p code {
-        color: var(--gold-primary);
-        background: rgba(212, 175, 55, 0.1);
-    }
-
     /* 表格样式 */
     .content table {
         width: 100%;
@@ -633,14 +599,6 @@
         .content table {
             font-size: 0.9rem;
         }
-
-        .content pre {
-            padding: 1rem;
-        }
-
-        .content code {
-            font-size: 0.85rem;
-        }
     }
 
     @media (max-width: 480px) {
@@ -672,11 +630,6 @@
         .content blockquote {
             padding: 0.8rem 1rem;
             font-size: 0.95rem;
-        }
-
-        .content pre {
-            padding: 0.8rem;
-            margin: 1rem 0;
         }
 
         .content table {
@@ -717,12 +670,25 @@
     });
 
     // 语言切换时同步 title / aria-label
-    document.addEventListener('languagechange', function(e) {
-        var zh = !e.detail || e.detail.lang !== 'en';
-        var label = zh ? btn.getAttribute('data-zh') : btn.getAttribute('data-en');
-        btn.setAttribute('aria-label', label);
-        btn.setAttribute('title', label);
-    });
+    function syncBackToTopLabel(isEn) {
+        var label = isEn ? btn.getAttribute('data-en') : btn.getAttribute('data-zh');
+        if (label) {
+            btn.setAttribute('aria-label', label);
+            btn.setAttribute('title', label);
+        }
+    }
+    function onLangChange(e) {
+        syncBackToTopLabel(e.detail && e.detail.lang === 'en');
+    }
+    syncBackToTopLabel(document.documentElement.lang === 'en');
+    document.addEventListener('languagechange', onLangChange);
+
+    if (window.__mifeOnPageLeave) {
+        window.__mifeOnPageLeave(function() {
+            window.removeEventListener('scroll', onScroll);
+            document.removeEventListener('languagechange', onLangChange);
+        });
+    }
 })();
 </script>
 {{ end }}

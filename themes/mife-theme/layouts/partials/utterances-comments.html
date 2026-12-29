@@ -89,6 +89,7 @@
     const issueTerm = {{ with .Params.commentIssue }}{{ . }}{{ else }}{{ .Title | jsonify | safeJS }}{{ end }};
 
     const utterancesContainer = document.getElementById('utterances-container');
+    if (!utterancesContainer) return;
     const spinner = utterancesContainer.querySelector('.loading-spinner');
 
     // 创建 Utterances script - 使用 github-dark 作为基础主题
@@ -115,12 +116,19 @@
     };
 
     // 监听 Utterances 消息
-    window.addEventListener('message', function(event) {
+    function onUtterancesMessage(event) {
         if (event.origin !== 'https://utteranc.es') return;
-        if (spinner && event.data.type === 'utterances-loaded') {
+        if (spinner && event.data && event.data.type === 'utterances-loaded') {
             spinner.style.display = 'none';
         }
-    });
+    }
+    window.addEventListener('message', onUtterancesMessage);
+
+    if (window.__mifeOnPageLeave) {
+        window.__mifeOnPageLeave(function() {
+            window.removeEventListener('message', onUtterancesMessage);
+        });
+    }
 
     utterancesContainer.appendChild(script);
 })();

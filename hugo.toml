@@ -11,6 +11,13 @@ enableRobotsTXT = true
     ordered = false
   [markup.goldmark.renderer]
     unsafe = true
+  [markup.highlight]
+    noClasses = false
+    lineNos = false
+    lineNumbersInTable = false
+    tabWidth = 4
+    codeFences = true
+    guessSyntax = false
 
 [frontmatter]
   lastmod = ['lastmod', 'date', 'publishDate']
